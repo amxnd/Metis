@@ -58,7 +58,10 @@ struct DocumentToolsView: View {
         .navigationTitle("PDF & image tools")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+                    .buttonStyle(.automatic)
+            }
         }
         .fileImporter(
             isPresented: $showingFileImporter,
@@ -107,8 +110,8 @@ struct DocumentToolsView: View {
                     Label("Photos", systemImage: "photo")
                         .frame(maxWidth: .infinity).padding(.vertical, 11)
                 }
-                .buttonStyle(.bordered)
-                .tint(MetisStyle.blue)
+                .buttonStyle(.borderedProminent)
+                .tint(MetisStyle.navy)
             }
 
             if hasSources {
@@ -450,3 +453,4 @@ private struct ActivityShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) { }
 }
+

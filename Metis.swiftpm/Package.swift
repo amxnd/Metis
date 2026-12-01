@@ -12,8 +12,8 @@ let package = Package(
             targets: ["MetisApp"],
             bundleIdentifier: "com.metis.studentplanner",
             teamIdentifier: "",
-            displayVersion: "0.3.9",
-            bundleVersion: "39",
+            displayVersion: "0.3.10",
+            bundleVersion: "40",
             appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.blue),
             supportedDeviceFamilies: [.phone, .pad],
@@ -23,3 +23,4 @@ let package = Package(
     ],
     targets: [.executableTarget(name: "MetisApp", path: "Sources/MetisApp")]
 )
+

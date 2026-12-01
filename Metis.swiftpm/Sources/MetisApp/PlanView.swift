@@ -674,9 +674,11 @@ private struct ScheduleCommitmentEditorView: View {
             .navigationTitle(original == nil ? "Add to routine" : "Edit routine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.buttonStyle(.automatic) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Save") { save() }
+                        .buttonStyle(.automatic)
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
@@ -753,7 +755,7 @@ private struct PlanBlockEditorView: View {
             .navigationTitle("Edit suggestion")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.buttonStyle(.automatic) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         var edited = block
@@ -764,6 +766,7 @@ private struct PlanBlockEditorView: View {
                         onSave(edited)
                         dismiss()
                     }
+                    .buttonStyle(.automatic)
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -831,7 +834,7 @@ private struct PlannerPreferencesView: View {
             .navigationTitle("Plan preferences")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.buttonStyle(.automatic) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         preferences.earliestStudyMinute = minute(from: earliest)
@@ -839,6 +842,7 @@ private struct PlannerPreferencesView: View {
                         onSave(preferences)
                         dismiss()
                     }
+                    .buttonStyle(.automatic)
                     .disabled(minute(from: latest) <= minute(from: earliest))
                 }
             }
@@ -883,3 +887,4 @@ private extension Int {
         return minutes == 0 ? "\(hours) hr" : "\(hours) hr \(minutes) min"
     }
 }
+

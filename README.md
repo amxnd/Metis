@@ -4,7 +4,7 @@ Metis is an offline student planner built as a Swift Playgrounds app project for
 
 ## Open in Swift Playgrounds
 
-1. Move `Metis-0.3.7-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
+1. Move `Metis-0.3.10-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
 2. Open the ZIP in Files, then open the extracted `Metis.swiftpm` project in Swift Playgrounds.
 3. Run it on iPad, or install/run it on a connected iPhone.
 
@@ -37,3 +37,4 @@ You can add routines manually; calendar import is optional.
 4. Run Metis and choose **Import calendar** in Plan. iPadOS will ask whether Metis may read calendar events.
 
 Metis copies timed events for the selected week into its local data. Changes made in Metis do not modify Apple Calendar. All-day events are skipped because they do not describe a free-time window precisely.
+

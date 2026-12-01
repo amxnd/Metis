@@ -108,6 +108,7 @@ struct StudyView: View {
                             .font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
                     }
                     .padding(15)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .padding(18)
@@ -325,3 +326,4 @@ private enum TimerState: Equatable {
     case running
     case paused
 }
+

@@ -242,7 +242,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("Version", value: "Metis 0.3.9")
+                    LabeledContent("Version", value: "Metis 0.3.10")
                 }
             }
             .navigationTitle("Settings")
@@ -250,6 +250,7 @@ private struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .buttonStyle(.automatic)
                 }
             }
             .sheet(isPresented: $showingGradeScaleEditor) {
@@ -585,9 +586,10 @@ struct ExamEditorView: View {
             if store.course(for: courseID) == nil, let first = store.courses.first { courseID = first.id }
         }
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.buttonStyle(.automatic) }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save", action: save)
+                    .buttonStyle(.automatic)
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.courses.isEmpty)
             }
         }
@@ -757,9 +759,10 @@ private struct GradeScaleEditorView: View {
             .navigationTitle("Grade scale")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.buttonStyle(.automatic) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
+                        .buttonStyle(.automatic)
                 }
             }
             .alert("Check the grade scale", isPresented: $showValidationError) {
@@ -811,7 +814,7 @@ private struct ModuleEditorSheet: View {
             }
             .navigationTitle(module == nil ? "New module" : "Edit module").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.buttonStyle(.automatic) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         if let module {
@@ -821,7 +824,8 @@ private struct ModuleEditorSheet: View {
                         }
                         dismiss()
                     }
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .buttonStyle(.automatic)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .onAppear { if module == nil { nameIsFocused = true } }
@@ -948,9 +952,10 @@ struct AssignmentEditorView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.buttonStyle(.automatic) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
+                        .buttonStyle(.automatic)
                         .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.courses.isEmpty || (usesCustomReminder && (customReminderDate <= .now || customReminderDate >= dueDate)))
                 }
             }
@@ -1180,7 +1185,7 @@ private struct ChecklistEditorView: View {
             .navigationTitle(original == nil ? "New subtask" : "Edit subtask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.buttonStyle(.automatic) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         var item = original ?? ChecklistItem(title: title)
@@ -1189,6 +1194,7 @@ private struct ChecklistEditorView: View {
                         onSave(item)
                         dismiss()
                     }
+                    .buttonStyle(.automatic)
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -1206,3 +1212,4 @@ private extension Int {
         return minutes == 0 ? "\(hours) hr" : "\(hours) hr \(minutes) min"
     }
 }
+
