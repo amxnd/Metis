@@ -1,41 +1,39 @@
-# Metis 0.3.1
+# Metis 0.3.2
 
-Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. Version 0.3.1 makes upcoming exams visible from the Plan tab, includes the exam start time, and combines assignment and routine selection in the Study timer.
+Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. It helps students organize modules, assignments, exams, grades, and study time. This version brings assignments and exams together under **Work**, adds on-device PDF and image conversion with markup, and shows the average grade on Home.
 
 ## Open in Swift Playgrounds
 
-1. Move `Metis-0.3.1-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
+1. Move `Metis-0.3.2-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
 2. Open the ZIP in Files, then open the extracted `Metis.swiftpm` project in Swift Playgrounds.
-3. Run it on the iPad or install/run it on a connected iPhone.
+3. Run it on iPad, or install/run it on a connected iPhone.
 
-The app stores its data as JSON in its local Documents folder. It does not use accounts, a server, or its own network connection. Calendar events you import are copied into Metis and remain available to the local planner.
+Metis stores its planner data on the device. It does not use accounts, a server, or an internet connection.
 
-## Calendar import in Swift Playgrounds
+## What is in this version
 
-Calendar import is optional; you can always add your routine manually.
+- Use Home for upcoming work, study totals, and an average grade shown as a letter plus percentage.
+- Add, rename, and delete modules. Deleting a module also deletes its assignments and exams.
+- Add assignments with due date and time, priority, status, estimated effort, subtasks, reminders, and an optional grade.
+- Add exams with a date and duration. The weekly planner targets up to five hours of preparation for each exam.
+- Enter grades as percentages, fractions, or letters. Set one editable letter-grade scale in **Settings → Grading**; it applies across modules and to the Home average.
+- Open **PDF & image tools** on Home to convert PDF pages to JPEG or PNG, combine images into a PDF, convert between JPEG and PNG, and mark up documents with a finger or Apple Pencil. Processing is on-device; marked-up PDFs are flattened, so their searchable text layer is not retained.
+- Use the Study tab for a configurable focus timer. Focus and break lengths are adjustable, and only active focus time is logged.
+- Start an upcoming planned session early from Study and credit active focus time to that routine.
+- Use Plan to add recurring classes and commitments, optionally import timed Apple Calendar events, and review assignments, exams, and study sessions in a day-by-day agenda.
+- Generate an editable weekly plan around routines, preferred study hours, deadlines, estimated effort, and daily study limits. Suggestions can be kept, edited/rescheduled, passed on, or marked complete.
+- Switch between light and dark appearance in Settings.
+- Export converted files through the iOS share sheet. Planner data stays in the app's local data file.
+
+The planner is deterministic and fully offline. Schedule and assignment data are not sent to a cloud AI service.
+
+## Optional calendar import
+
+You can add routines manually; calendar import is optional.
 
 1. In Swift Playgrounds, open **App Settings** in the sidebar.
 2. Open **Capabilities** and enable **Calendars**.
 3. Add a purpose string such as: “Metis reads calendar events to plan study sessions around classes and commitments. Imported events are saved on this device.”
-4. Run Metis and choose **Import calendar** in the Plan tab. iPadOS will ask whether Metis may read calendar events.
+4. Run Metis and choose **Import calendar** in Plan. iPadOS will ask whether Metis may read calendar events.
 
-Metis copies timed events for the selected week into its local data. Editing or removing an imported event in Metis does not modify the event in Apple Calendar. All-day events are skipped because they do not describe a free-time window precisely.
-
-## What is in this version
-
-- Create, rename, and delete modules. Deleting a module also deletes its assignments and exams.
-- Add assignments with due date and time, priority, status, estimated effort, and optional grade.
-- Add exams with a date and exam duration. The weekly planner targets five hours of preparation per exam, scheduled before its date and around classes and commitments.
-- Enter grades as percentages, fractions, or letter grades; each module has an editable default scale.
-- Add checklist subtasks with notes, and configure local deadline notifications.
-- Use the Study tab for a configurable focus timer. Focus and break lengths use dropdown menus, and only active focus time is logged.
-- Start an upcoming planned session early from the Study tab. Its active focus time is credited to that routine and completes it when the planned duration is reached.
-- Set local study session reminders in Plan preferences. They default to one hour before each session and can be adjusted or disabled.
-- Use the Plan tab to add repeating classes and commitments, import one week's timed Apple Calendar events, and browse assignment deadlines and study suggestions in a day-by-day agenda.
-- Generate an editable on-device plan that prioritizes upcoming assignments, estimated effort, daily study limits, routine conflicts, preferred study hours, and the Study tab's configured breaks. Work due the following week receives a lighter first step.
-- Study sessions are clearly labeled `[Study]` and can be kept, edited/rescheduled, passed on, or marked complete. Assignment due items open their assignment details.
-- Add and edit exams in the Exams tab; exam dates also appear in the Plan agenda.
-- Switch between light and dark appearance in Settings.
-- Assignment, exam, routine, study log, and generated plan data stay on device in the app's local data file.
-
-The planner is deliberately deterministic and fully offline. It uses assignment deadlines and the routine you provide; it does not send schedule or assignment data to a cloud AI service.
+Metis copies timed events for the selected week into its local data. Changes made in Metis do not modify Apple Calendar. All-day events are skipped because they do not describe a free-time window precisely.

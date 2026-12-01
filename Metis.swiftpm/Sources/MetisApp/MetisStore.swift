@@ -6,6 +6,7 @@ final class MetisStore: ObservableObject {
     @Published private(set) var courses: [Course] = []
     @Published private(set) var assignments: [Assignment] = []
     @Published private(set) var exams: [Exam] = []
+    @Published private(set) var gradeScale = GradeScale.standard
     @Published private(set) var studySessions: [StudySession] = []
     @Published private(set) var scheduleCommitments: [ScheduleCommitment] = []
     @Published private(set) var planBlocks: [PlanBlock] = []
@@ -22,6 +23,7 @@ final class MetisStore: ObservableObject {
             let saved = try JSONDecoder().decode(MetisData.self, from: data)
             courses = saved.courses
             assignments = saved.assignments.sorted { $0.dueDate < $1.dueDate }
+            gradeScale = saved.gradeScale
             exams = saved.exams.map { exam in
                 var migrated = exam
                 let components = Calendar.current.dateComponents([.hour, .minute], from: exam.date)
@@ -41,6 +43,7 @@ final class MetisStore: ObservableObject {
         } catch {
             courses = []
             assignments = []
+            gradeScale = .standard
             studySessions = []
             scheduleCommitments = []
             planBlocks = []
@@ -87,9 +90,8 @@ final class MetisStore: ObservableObject {
         save()
     }
 
-    func updateGradeScale(courseID: UUID, scale: GradeScale) {
-        guard let index = courses.firstIndex(where: { $0.id == courseID }) else { return }
-        courses[index].gradeScale = scale
+    func updateGradeScale(_ scale: GradeScale) {
+        gradeScale = scale
         save()
     }
 
@@ -221,6 +223,7 @@ final class MetisStore: ObservableObject {
                 courses: courses,
                 assignments: assignments,
                 exams: exams,
+                gradeScale: gradeScale,
                 studySessions: studySessions,
                 scheduleCommitments: scheduleCommitments,
                 planBlocks: planBlocks,

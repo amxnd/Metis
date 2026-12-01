@@ -86,6 +86,14 @@ struct GradeScale: Codable, Equatable {
             .first { percentage >= Double($0.minimumPercentage) }?.letter ?? "F"
     }
 
+    func hasSameCutoffs(as other: GradeScale) -> Bool {
+        guard bands.count == other.bands.count else { return false }
+        return zip(bands, other.bands).allSatisfy { pair in
+            pair.0.letter == pair.1.letter
+                && pair.0.minimumPercentage == pair.1.minimumPercentage
+        }
+    }
+
     func representativePercentage(for rawLetter: String) -> Double? {
         let key = rawLetter.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().replacingOccurrences(of: "-", with: "−")
         let ordered = bands.sorted { $0.minimumPercentage > $1.minimumPercentage }
@@ -328,19 +336,21 @@ struct MetisData: Codable {
     var courses: [Course] = []
     var assignments: [Assignment] = []
     var exams: [Exam] = []
+    var gradeScale = GradeScale.standard
     var studySessions: [StudySession] = []
     var scheduleCommitments: [ScheduleCommitment] = []
     var planBlocks: [PlanBlock] = []
     var plannerPreferences = PlannerPreferences()
 
     private enum CodingKeys: String, CodingKey {
-        case courses, assignments, exams, studySessions, scheduleCommitments, planBlocks, plannerPreferences
+        case courses, assignments, exams, gradeScale, studySessions, scheduleCommitments, planBlocks, plannerPreferences
     }
 
     init(
         courses: [Course] = [],
         assignments: [Assignment] = [],
         exams: [Exam] = [],
+        gradeScale: GradeScale = .standard,
         studySessions: [StudySession] = [],
         scheduleCommitments: [ScheduleCommitment] = [],
         planBlocks: [PlanBlock] = [],
@@ -349,6 +359,7 @@ struct MetisData: Codable {
         self.courses = courses
         self.assignments = assignments
         self.exams = exams
+        self.gradeScale = gradeScale
         self.studySessions = studySessions
         self.scheduleCommitments = scheduleCommitments
         self.planBlocks = planBlocks
@@ -360,6 +371,9 @@ struct MetisData: Codable {
         courses = try values.decodeIfPresent([Course].self, forKey: .courses) ?? []
         assignments = try values.decodeIfPresent([Assignment].self, forKey: .assignments) ?? []
         exams = try values.decodeIfPresent([Exam].self, forKey: .exams) ?? []
+        gradeScale = try values.decodeIfPresent(GradeScale.self, forKey: .gradeScale)
+            ?? courses.first(where: { !$0.gradeScale.hasSameCutoffs(as: .standard) })?.gradeScale
+            ?? .standard
         studySessions = try values.decodeIfPresent([StudySession].self, forKey: .studySessions) ?? []
         scheduleCommitments = try values.decodeIfPresent([ScheduleCommitment].self, forKey: .scheduleCommitments) ?? []
         planBlocks = try values.decodeIfPresent([PlanBlock].self, forKey: .planBlocks) ?? []
