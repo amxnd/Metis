@@ -426,11 +426,16 @@ private struct AddCourseSheet: View {
     @EnvironmentObject private var store: MetisStore
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @FocusState private var nameIsFocused: Bool
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Course details") { TextField("Course or module name", text: $name).textInputAutocapitalization(.words) }
+                Section("Course details") {
+                    TextField("Course or module name", text: $name)
+                        .textInputAutocapitalization(.words)
+                        .focused($nameIsFocused)
+                }
                 Section { Text("Your course list is saved on this device.").font(.footnote).foregroundStyle(MetisStyle.muted) }
             }
             .navigationTitle("New course").navigationBarTitleDisplayMode(.inline)
@@ -441,6 +446,7 @@ private struct AddCourseSheet: View {
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .onAppear { nameIsFocused = true }
         }
         .presentationDetents([.medium])
     }
@@ -459,6 +465,12 @@ struct AssignmentEditorView: View {
     @State private var gradeValue: String
     @State private var gradeFormat: GradeEntryFormat
     @State private var showGradeError = false
+    @FocusState private var focusedField: EntryField?
+
+    private enum EntryField: Hashable {
+        case title
+        case grade
+    }
 
     init(assignment: Assignment? = nil) {
         original = assignment
@@ -476,7 +488,9 @@ struct AssignmentEditorView: View {
         NavigationStack {
             Form {
                 Section("Assignment") {
-                    TextField("Assignment title", text: $title).textInputAutocapitalization(.sentences)
+                    TextField("Assignment title", text: $title)
+                        .textInputAutocapitalization(.sentences)
+                        .focused($focusedField, equals: .title)
                     Picker("Course", selection: $courseID) {
                         ForEach(store.courses) { course in Text(course.name).tag(course.id) }
                     }
@@ -498,6 +512,7 @@ struct AssignmentEditorView: View {
                     TextField(gradeFormat.placeholder, text: $gradeValue)
                         .keyboardType(gradeFormat == .letter ? .default : .numbersAndPunctuation)
                         .textInputAutocapitalization(gradeFormat == .letter ? .characters : .never)
+                        .focused($focusedField, equals: .grade)
                     if !gradeValue.isEmpty {
                         if let grade = GradeRecord.parse(gradeValue, format: gradeFormat, scale: selectedCourseScale) {
                             Label("\(grade.summary(using: selectedCourseScale)) when converted", systemImage: "checkmark.circle.fill")
@@ -509,7 +524,7 @@ struct AssignmentEditorView: View {
                     if original?.grade != nil || !gradeValue.isEmpty {
                         Button("Remove grade", role: .destructive) { gradeValue = "" }
                     }
-                    Text("Grades convert to a percentage and letter using a default scale. Custom scales are planned for a later milestone.")
+                    Text("Grades convert to a percentage and letter using this course’s editable scale.")
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
             }
@@ -518,6 +533,9 @@ struct AssignmentEditorView: View {
             .onAppear {
                 if store.course(for: courseID) == nil, let firstCourse = store.courses.first {
                     courseID = firstCourse.id
+                }
+                if original == nil {
+                    focusedField = .title
                 }
             }
             .toolbar {
@@ -685,6 +703,7 @@ private struct ChecklistEditorView: View {
     private let onSave: (ChecklistItem) -> Void
     @State private var title: String
     @State private var notes: String
+    @FocusState private var titleIsFocused: Bool
 
     init(item: ChecklistItem? = nil, onSave: @escaping (ChecklistItem) -> Void) {
         original = item
@@ -698,7 +717,9 @@ private struct ChecklistEditorView: View {
             Form {
                 Section("Subtask") {
                     TextField("What’s the next small step?", text: $title)
-                    TextField("Notes", text: $notes, axis: .vertical).lineLimit(3...7)
+                        .focused($titleIsFocused)
+                    TextField("Notes", text: $notes, axis: .vertical)
+                        .lineLimit(3...7)
                 }
             }
             .navigationTitle(original == nil ? "New subtask" : "Edit subtask")
@@ -716,6 +737,7 @@ private struct ChecklistEditorView: View {
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .onAppear { titleIsFocused = true }
         }
         .presentationDetents([.medium, .large])
     }
