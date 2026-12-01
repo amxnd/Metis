@@ -111,7 +111,7 @@ struct PlanView: View {
                     ScheduleCommitmentEditorView(
                         item: commitment,
                         onSave: { store.saveScheduleCommitment($0) },
-                        onDelete: { store.deleteScheduleCommitment(commitment) }
+                        onDelete: { _ in store.deleteScheduleCommitment(commitment) }
                     )
                 case .editBlock(let block):
                     PlanBlockEditorView(block: block, onSave: { store.updatePlanBlock($0) }, onDelete: { store.deletePlanBlock(block) })
@@ -283,7 +283,7 @@ struct PlanView: View {
     private var outingSummary: String {
         let prefs = store.plannerPreferences
         guard prefs.outingsEnabled else { return "Outing time is turned off" }
-        let dayNames = prefs.outingWeekdays.sorted().map(weekdayName)
+        let dayNames = prefs.outingWeekdays.sorted().map { weekdayName($0) }
         return dayNames.isEmpty ? "Choose when you'd like some free time" : "\(dayNames.joined(separator: ", ")) · \(prefs.outingDurationMinutes / 60) hr reserved"
     }
 
@@ -559,7 +559,9 @@ private struct ScheduleCommitmentEditorView: View {
                 Section(original?.source == .calendar ? "Calendar event copy" : "Routine") {
                     TextField("Class or commitment", text: $title)
                     Picker("Type", selection: $kind) {
-                        ForEach(CommitmentKind.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(CommitmentKind.allCases) { commitmentKind in
+                            Text(commitmentKind.rawValue).tag(commitmentKind)
+                        }
                     }
                     if original?.source == .calendar {
                         DatePicker("Date", selection: $specificDate, displayedComponents: .date)

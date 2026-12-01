@@ -10,7 +10,7 @@ struct PlanGenerationResult {
 /// then fits sessions into the student's free windows around their routine.
 enum StudyPlanner {
     static func generate(
-        weekContaining date: Date,
+        weekContaining referenceDate: Date,
         assignments: [Assignment],
         commitments: [ScheduleCommitment],
         preferences: PlannerPreferences,
@@ -18,7 +18,7 @@ enum StudyPlanner {
         now: Date = .now,
         calendar: Calendar = .current
     ) -> PlanGenerationResult {
-        let weekStart = calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
+        let weekStart = calendar.dateInterval(of: .weekOfYear, for: referenceDate)?.start ?? calendar.startOfDay(for: referenceDate)
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: weekStart) }
         guard days.count == 7 else { return PlanGenerationResult(blocks: [], scheduledStudyMinutes: 0, unscheduledStudyMinutes: 0) }
 
