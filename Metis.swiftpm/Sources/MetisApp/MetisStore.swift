@@ -32,6 +32,13 @@ final class MetisStore: ObservableObject {
         save()
     }
 
+    func updateCourseName(_ course: Course, name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let index = courses.firstIndex(where: { $0.id == course.id }) else { return }
+        courses[index].name = name
+        save()
+    }
+
     func deleteCourse(_ course: Course) {
         courses.removeAll { $0.id == course.id }
         assignments.removeAll { $0.courseID == course.id }

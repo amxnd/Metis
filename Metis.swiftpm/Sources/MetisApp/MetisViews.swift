@@ -1,14 +1,29 @@
 import SwiftUI
+import UIKit
 
 enum MetisStyle {
-    static let ink = Color(hex: "17283E")
-    static let muted = Color(hex: "718198")
-    static let canvas = Color(hex: "F4F7FB")
-    static let navy = Color(hex: "263F61")
-    static let blue = Color(hex: "5278A8")
-    static let border = Color(hex: "E1E8F0")
-    static let green = Color(hex: "4E846D")
-    static let red = Color(hex: "A6545B")
+    static let ink = Color.primary
+    static let muted = Color.secondary
+    static let canvas = Color(uiColor: .systemGroupedBackground)
+    static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    static let navy = adaptive(light: "263F61", dark: "1D304A")
+    static let blue = adaptive(light: "5278A8", dark: "7E9DC5")
+    static let border = Color(uiColor: .separator)
+    static let green = adaptive(light: "4E846D", dark: "83B69F")
+    static let red = adaptive(light: "A6545B", dark: "D4888D")
+
+    private static func adaptive(light: String, dark: String) -> Color {
+        Color(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            let value = UInt64(hex, radix: 16) ?? 0
+            return UIColor(
+                red: Double((value >> 16) & 255) / 255,
+                green: Double((value >> 8) & 255) / 255,
+                blue: Double(value & 255) / 255,
+                alpha: 1
+            )
+        })
+    }
 }
 
 extension Color {
@@ -29,8 +44,8 @@ struct MetisRootView: View {
                 .tabItem { Label("Today", systemImage: "sun.max") }
             AssignmentsView()
                 .tabItem { Label("Assignments", systemImage: "checklist") }
-            CoursesView()
-                .tabItem { Label("Courses", systemImage: "books.vertical") }
+            ModulesView()
+                .tabItem { Label("Modules", systemImage: "square.grid.2x2") }
         }
         .tint(MetisStyle.navy)
     }
@@ -38,6 +53,7 @@ struct MetisRootView: View {
 
 struct TodayView: View {
     @EnvironmentObject private var store: MetisStore
+    @State private var showingSettings = false
 
     private var nextAssignment: Assignment? {
         store.assignments.first { $0.status != .submitted && $0.status != .graded }
@@ -49,14 +65,18 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("METIS").font(.system(size: 11, weight: .bold)).tracking(2.2).foregroundStyle(MetisStyle.blue)
+                            Text("METIS 0.0.3").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(MetisStyle.blue)
                             Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                                 .font(.system(size: 13, weight: .medium)).foregroundStyle(MetisStyle.muted)
                         }
                         Spacer()
-                        Image(systemName: "sparkle")
-                            .font(.system(size: 16, weight: .semibold)).foregroundStyle(MetisStyle.blue)
-                            .frame(width: 42, height: 42).background(.white, in: Circle())
+                        Button { showingSettings = true } label: {
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 16, weight: .semibold)).foregroundStyle(MetisStyle.blue)
+                                .frame(width: 42, height: 42).background(MetisStyle.card, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Settings")
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
@@ -70,7 +90,7 @@ struct TodayView: View {
 
                     HStack(spacing: 11) {
                         SummaryTile(title: "Open work", value: "\(store.assignments.filter { $0.status == .notStarted || $0.status == .inProgress }.count)", symbol: "circle.dashed")
-                        SummaryTile(title: "Courses", value: "\(store.courses.count)", symbol: "books.vertical")
+                        SummaryTile(title: "Modules", value: "\(store.courses.count)", symbol: "square.grid.2x2")
                         SummaryTile(title: "Graded", value: "\(store.assignments.filter { $0.grade != nil }.count)", symbol: "chart.bar")
                     }
 
@@ -85,7 +105,7 @@ struct TodayView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 12) {
                                     HStack {
-                                        Text(store.course(for: assignment.courseID)?.name ?? "Course")
+                                        Text(store.course(for: assignment.courseID)?.name ?? "Module")
                                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(MetisStyle.blue)
                                         Spacer()
                                         PriorityBadge(priority: assignment.priority)
@@ -99,7 +119,7 @@ struct TodayView: View {
                                     .font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
                                 }
                                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(MetisStyle.border, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
@@ -112,17 +132,17 @@ struct TodayView: View {
                                 }
                             }
                             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 20))
+                            .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 20))
                         }
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Your courses").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                        Text("Your modules").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
                         if store.courses.isEmpty {
-                            Text("Add a course to start organizing your work.")
+                            Text("Add a module to start organizing your work.")
                                 .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
                                 .padding(15).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(.white, in: RoundedRectangle(cornerRadius: 18))
+                                .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 18))
                         } else {
                             ForEach(store.courses) { course in
                                 HStack(spacing: 10) {
@@ -132,7 +152,7 @@ struct TodayView: View {
                                     Text("\(store.assignments.filter { $0.courseID == course.id && $0.status != .graded }.count) open")
                                         .font(.system(size: 11, weight: .medium)).foregroundStyle(MetisStyle.muted)
                                 }
-                                .padding(13).background(.white, in: RoundedRectangle(cornerRadius: 16))
+                                .padding(13).background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 16))
                             }
                         }
                     }
@@ -141,6 +161,36 @@ struct TodayView: View {
             }
             .background(MetisStyle.canvas.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showingSettings) { SettingsView() }
+        }
+    }
+}
+
+private struct SettingsView: View {
+    @AppStorage("metis.darkMode") private var darkMode = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Appearance") {
+                    Toggle(isOn: $darkMode) {
+                        Label("Dark mode", systemImage: darkMode ? "moon.fill" : "sun.max.fill")
+                    }
+                    Text("Choose the look that feels comfortable for studying.")
+                        .font(.footnote).foregroundStyle(MetisStyle.muted)
+                }
+                Section("About") {
+                    LabeledContent("App", value: "Metis 0.0.3")
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
     }
 }
@@ -157,7 +207,7 @@ private struct SummaryTile: View {
             Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(MetisStyle.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(13)
-        .background(.white, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 17).stroke(MetisStyle.border, lineWidth: 1))
     }
 }
@@ -193,7 +243,7 @@ struct AssignmentsView: View {
                             } label: {
                                 AssignmentRow(
                                     assignment: assignment,
-                                    courseName: store.course(for: assignment.courseID)?.name ?? "Course",
+                                    courseName: store.course(for: assignment.courseID)?.name ?? "Module",
                                     gradeSummary: assignment.grade?.summary(using: store.course(for: assignment.courseID)?.gradeScale ?? .standard)
                                 )
                             }
@@ -223,7 +273,7 @@ struct AssignmentsView: View {
             Text(title).font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(selected ? .white : MetisStyle.muted)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(selected ? MetisStyle.navy : .white, in: Capsule())
+                .background(selected ? MetisStyle.navy : MetisStyle.card, in: Capsule())
                 .overlay(Capsule().stroke(selected ? MetisStyle.navy : MetisStyle.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
@@ -231,14 +281,14 @@ struct AssignmentsView: View {
 
     private var emptyState: some View {
         VStack(spacing: 12) {
-            Image(systemName: store.courses.isEmpty ? "books.vertical" : "checklist")
+            Image(systemName: store.courses.isEmpty ? "square.grid.2x2" : "checklist")
                 .font(.system(size: 33, weight: .light)).foregroundStyle(MetisStyle.blue)
-            Text(store.courses.isEmpty ? "Add a course first" : "No assignments here")
+                Text(store.courses.isEmpty ? "Add a module first" : "No assignments here")
                 .font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-            Text(store.courses.isEmpty ? "Courses keep your work organized." : "Add one when you’re ready.")
+                Text(store.courses.isEmpty ? "Modules keep your work organized." : "Add one when you’re ready.")
                 .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
             if store.courses.isEmpty {
-                NavigationLink("Go to Courses") { CoursesView() }.font(.system(size: 14, weight: .semibold))
+                NavigationLink("Go to Modules") { ModulesView() }.font(.system(size: 14, weight: .semibold))
             } else {
                 Button("Add assignment") { showingEditor = true }.font(.system(size: 14, weight: .semibold))
             }
@@ -289,9 +339,10 @@ private struct PriorityBadge: View {
     }
 }
 
-struct CoursesView: View {
+struct ModulesView: View {
     @EnvironmentObject private var store: MetisStore
-    @State private var showingAdd = false
+    @State private var showingModuleEditor = false
+    @State private var editingModule: Course?
     @State private var pendingDelete: Course?
     @State private var editingGradeScale: Course?
 
@@ -301,10 +352,10 @@ struct CoursesView: View {
                 if store.courses.isEmpty {
                     VStack(spacing: 11) {
                         Image(systemName: "books.vertical").font(.system(size: 35, weight: .light)).foregroundStyle(MetisStyle.blue)
-                        Text("Your courses live here").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                        Text("Add modules or classes, then connect assignments to a course.")
+                        Text("Your modules live here").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                        Text("Add modules or classes, then connect assignments to a module.")
                             .font(.system(size: 13)).foregroundStyle(MetisStyle.muted).multilineTextAlignment(.center).frame(maxWidth: 280)
-                        Button { showingAdd = true } label: { Label("Add a course", systemImage: "plus") }
+                        Button { editingModule = nil; showingModuleEditor = true } label: { Label("Add a module", systemImage: "plus") }
                             .buttonStyle(.borderedProminent).tint(MetisStyle.navy).padding(.top, 3)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
@@ -319,6 +370,14 @@ struct CoursesView: View {
                                         .font(.system(size: 11)).foregroundStyle(MetisStyle.muted)
                                 }
                                 Spacer()
+                                Button {
+                                    editingModule = course
+                                    showingModuleEditor = true
+                                } label: {
+                                    Image(systemName: "pencil").foregroundStyle(MetisStyle.blue)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Edit module name")
                                 Button { editingGradeScale = course } label: {
                                     Image(systemName: "slider.horizontal.3").foregroundStyle(MetisStyle.blue)
                                 }
@@ -335,16 +394,18 @@ struct CoursesView: View {
                 }
             }
             .background(MetisStyle.canvas.ignoresSafeArea())
-            .navigationTitle("Courses")
+            .navigationTitle("Modules")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showingAdd = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add course")
+                    Button { editingModule = nil; showingModuleEditor = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add module")
                 }
             }
-            .sheet(isPresented: $showingAdd) { AddCourseSheet() }
+            .sheet(isPresented: $showingModuleEditor) {
+                ModuleEditorSheet(module: editingModule)
+            }
             .sheet(item: $editingGradeScale) { course in GradeScaleEditorView(course: course) }
-            .confirmationDialog("Delete this course and its assignments?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
-                Button("Delete course and assignments", role: .destructive) {
+            .confirmationDialog("Delete this module and its assignments?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
+                Button("Delete module and assignments", role: .destructive) {
                     if let pendingDelete { store.deleteCourse(pendingDelete) }
                     pendingDelete = nil
                 }
@@ -422,31 +483,44 @@ private struct GradeScaleEditorView: View {
     }
 }
 
-private struct AddCourseSheet: View {
+private struct ModuleEditorSheet: View {
     @EnvironmentObject private var store: MetisStore
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    private let module: Course?
+    @State private var name: String
     @FocusState private var nameIsFocused: Bool
+
+    init(module: Course? = nil) {
+        self.module = module
+        _name = State(initialValue: module?.name ?? "")
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Course details") {
-                    TextField("Course or module name", text: $name)
+                Section("Module details") {
+                    TextField("Module name", text: $name)
                         .textInputAutocapitalization(.words)
                         .focused($nameIsFocused)
                 }
-                Section { Text("Your course list is saved on this device.").font(.footnote).foregroundStyle(MetisStyle.muted) }
+                Section { Text("Your module list is saved on this device.").font(.footnote).foregroundStyle(MetisStyle.muted) }
             }
-            .navigationTitle("New course").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(module == nil ? "New module" : "Edit module").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { store.addCourse(name); dismiss() }
+                    Button("Save") {
+                        if let module {
+                            store.updateCourseName(module, name: name)
+                        } else {
+                            store.addCourse(name)
+                        }
+                        dismiss()
+                    }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .onAppear { nameIsFocused = true }
+            .onAppear { if module == nil { nameIsFocused = true } }
         }
         .presentationDetents([.medium])
     }
@@ -491,7 +565,7 @@ struct AssignmentEditorView: View {
                     TextField("Assignment title", text: $title)
                         .textInputAutocapitalization(.sentences)
                         .focused($focusedField, equals: .title)
-                    Picker("Course", selection: $courseID) {
+                    Picker("Module", selection: $courseID) {
                         ForEach(store.courses) { course in Text(course.name).tag(course.id) }
                     }
                     DatePicker("Due date", selection: $dueDate, displayedComponents: [.date, .hourAndMinute])
@@ -524,7 +598,7 @@ struct AssignmentEditorView: View {
                     if original?.grade != nil || !gradeValue.isEmpty {
                         Button("Remove grade", role: .destructive) { gradeValue = "" }
                     }
-                    Text("Grades convert to a percentage and letter using this course’s editable scale.")
+                    Text("Grades convert to a percentage and letter using this module’s editable scale.")
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
             }
@@ -579,10 +653,12 @@ struct AssignmentEditorView: View {
 
 struct AssignmentDetailView: View {
     @EnvironmentObject private var store: MetisStore
+    @Environment(\.dismiss) private var dismiss
     let assignmentID: UUID
     @State private var showEditor = false
     @State private var showTaskEditor = false
     @State private var selectedTask: ChecklistItem?
+    @State private var showDeleteConfirmation = false
 
     private var assignment: Assignment? { store.assignments.first { $0.id == assignmentID } }
 
@@ -593,7 +669,7 @@ struct AssignmentDetailView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         VStack(alignment: .leading, spacing: 11) {
                             HStack {
-                                Text(store.course(for: assignment.courseID)?.name ?? "Course")
+                                Text(store.course(for: assignment.courseID)?.name ?? "Module")
                                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(MetisStyle.blue)
                                 Spacer(); PriorityBadge(priority: assignment.priority)
                             }
@@ -602,7 +678,7 @@ struct AssignmentDetailView: View {
                                 .font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
                         }
                         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
 
                         VStack(spacing: 0) {
                             detailLine("Status", assignment.status.rawValue, "circle.lefthalf.filled")
@@ -611,7 +687,7 @@ struct AssignmentDetailView: View {
                             Divider().padding(.leading, 42)
                             detailLine("Grade", assignment.grade?.summary(using: store.course(for: assignment.courseID)?.gradeScale ?? .standard) ?? "Not graded yet", "chart.bar")
                         }
-                        .padding(.horizontal, 15).background(.white, in: RoundedRectangle(cornerRadius: 20))
+                        .padding(.horizontal, 15).background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 20))
 
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
@@ -626,7 +702,7 @@ struct AssignmentDetailView: View {
                                 Text("Add subtasks and attach notes to each one.")
                                     .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
                                     .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(.white, in: RoundedRectangle(cornerRadius: 17))
+                                    .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 17))
                             } else {
                                 VStack(spacing: 0) {
                                     ForEach(assignment.checklist) { item in
@@ -653,7 +729,7 @@ struct AssignmentDetailView: View {
                                             }
                                             .buttonStyle(.plain)
                                         }
-                                        .padding(.horizontal, 13).padding(.vertical, 11).background(.white)
+                                        .padding(.horizontal, 13).padding(.vertical, 11).background(MetisStyle.card)
                                         if item.id != assignment.checklist.last?.id { Divider().padding(.leading, 46) }
                                     }
                                 }
@@ -665,8 +741,25 @@ struct AssignmentDetailView: View {
                 }
                 .background(MetisStyle.canvas.ignoresSafeArea())
                 .navigationTitle("Assignment").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { showEditor = true } } }
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("Edit assignment", systemImage: "pencil") { showEditor = true }
+                            Button(role: .destructive) { showDeleteConfirmation = true } label: {
+                                Label("Delete assignment", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                    }
+                }
                 .sheet(isPresented: $showEditor) { AssignmentEditorView(assignment: assignment) }
+                .confirmationDialog("Delete this assignment?", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+                    Button("Delete assignment", role: .destructive) {
+                        store.deleteAssignment(assignment)
+                        dismiss()
+                    }
+                }
                 .sheet(isPresented: $showTaskEditor) {
                     ChecklistEditorView { item in
                         store.updateChecklist(assignmentID: assignmentID) { $0.append(item) }
