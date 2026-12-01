@@ -1,0 +1,731 @@
+import SwiftUI
+
+enum MetisStyle {
+    static let ink = Color(hex: "17283E")
+    static let muted = Color(hex: "718198")
+    static let canvas = Color(hex: "F4F7FB")
+    static let navy = Color(hex: "263F61")
+    static let blue = Color(hex: "5278A8")
+    static let border = Color(hex: "E1E8F0")
+    static let green = Color(hex: "4E846D")
+    static let red = Color(hex: "A6545B")
+}
+
+extension Color {
+    init(hex: String) {
+        let value = UInt64(hex, radix: 16) ?? 0
+        self.init(
+            red: Double((value >> 16) & 255) / 255,
+            green: Double((value >> 8) & 255) / 255,
+            blue: Double(value & 255) / 255
+        )
+    }
+}
+
+struct MetisRootView: View {
+    var body: some View {
+        TabView {
+            TodayView()
+                .tabItem { Label("Today", systemImage: "sun.max") }
+            AssignmentsView()
+                .tabItem { Label("Assignments", systemImage: "checklist") }
+            CoursesView()
+                .tabItem { Label("Courses", systemImage: "books.vertical") }
+        }
+        .tint(MetisStyle.navy)
+    }
+}
+
+struct TodayView: View {
+    @EnvironmentObject private var store: MetisStore
+
+    private var nextAssignment: Assignment? {
+        store.assignments.first { $0.status != .submitted && $0.status != .graded }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("METIS").font(.system(size: 11, weight: .bold)).tracking(2.2).foregroundStyle(MetisStyle.blue)
+                            Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                                .font(.system(size: 13, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                        }
+                        Spacer()
+                        Image(systemName: "sparkle")
+                            .font(.system(size: 16, weight: .semibold)).foregroundStyle(MetisStyle.blue)
+                            .frame(width: 42, height: 42).background(.white, in: Circle())
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Make room for\na little momentum.")
+                            .font(.system(size: 28, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                        Text("Your work, your pace. Start with one clear next step.")
+                            .font(.system(size: 14)).foregroundStyle(.white.opacity(0.8))
+                    }
+                    .padding(21).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(LinearGradient(colors: [MetisStyle.navy, MetisStyle.blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+
+                    HStack(spacing: 11) {
+                        SummaryTile(title: "Open work", value: "\(store.assignments.filter { $0.status == .notStarted || $0.status == .inProgress }.count)", symbol: "circle.dashed")
+                        SummaryTile(title: "Courses", value: "\(store.courses.count)", symbol: "books.vertical")
+                        SummaryTile(title: "Graded", value: "\(store.assignments.filter { $0.grade != nil }.count)", symbol: "chart.bar")
+                    }
+
+                    VStack(alignment: .leading, spacing: 11) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Up next").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                            Text("Your nearest open deadline").font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
+                        }
+                        if let assignment = nextAssignment {
+                            NavigationLink {
+                                AssignmentDetailView(assignmentID: assignment.id)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    HStack {
+                                        Text(store.course(for: assignment.courseID)?.name ?? "Course")
+                                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(MetisStyle.blue)
+                                        Spacer()
+                                        PriorityBadge(priority: assignment.priority)
+                                    }
+                                    Text(assignment.title).font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                                    HStack {
+                                        Label(assignment.dueDate.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
+                                        Spacer()
+                                        Text(assignment.estimatedMinutes.formattedMinutes)
+                                    }
+                                    .font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                                }
+                                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 20).stroke(MetisStyle.border, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            HStack(spacing: 12) {
+                                Image(systemName: "checkmark.seal").font(.system(size: 23)).foregroundStyle(MetisStyle.green)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Nothing due yet").font(.system(size: 15, weight: .semibold)).foregroundStyle(MetisStyle.ink)
+                                    Text("Add an assignment whenever you’re ready.").font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
+                                }
+                            }
+                            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 20))
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Your courses").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                        if store.courses.isEmpty {
+                            Text("Add a course to start organizing your work.")
+                                .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
+                                .padding(15).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.white, in: RoundedRectangle(cornerRadius: 18))
+                        } else {
+                            ForEach(store.courses) { course in
+                                HStack(spacing: 10) {
+                                    Circle().fill(Color(hex: course.colorHex)).frame(width: 9, height: 9)
+                                    Text(course.name).font(.system(size: 14, weight: .medium)).foregroundStyle(MetisStyle.ink)
+                                    Spacer()
+                                    Text("\(store.assignments.filter { $0.courseID == course.id && $0.status != .graded }.count) open")
+                                        .font(.system(size: 11, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                                }
+                                .padding(13).background(.white, in: RoundedRectangle(cornerRadius: 16))
+                            }
+                        }
+                    }
+                }
+                .padding(18)
+            }
+            .background(MetisStyle.canvas.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+}
+
+private struct SummaryTile: View {
+    let title: String
+    let value: String
+    let symbol: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Image(systemName: symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(MetisStyle.blue)
+            Text(value).font(.system(size: 21, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(MetisStyle.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(13)
+        .background(.white, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(MetisStyle.border, lineWidth: 1))
+    }
+}
+
+struct AssignmentsView: View {
+    @EnvironmentObject private var store: MetisStore
+    @State private var filter: AssignmentStatus?
+    @State private var showingEditor = false
+
+    private var visibleAssignments: [Assignment] {
+        store.assignments.filter { filter == nil || $0.status == filter }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        chip("All", selected: filter == nil) { filter = nil }
+                        ForEach(AssignmentStatus.allCases) { status in
+                            chip(status.rawValue, selected: filter == status) { filter = status }
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                }
+                if visibleAssignments.isEmpty {
+                    emptyState
+                } else {
+                    List {
+                        ForEach(visibleAssignments) { assignment in
+                            NavigationLink {
+                                AssignmentDetailView(assignmentID: assignment.id)
+                            } label: {
+                                AssignmentRow(
+                                    assignment: assignment,
+                                    courseName: store.course(for: assignment.courseID)?.name ?? "Course",
+                                    gradeSummary: assignment.grade?.summary(using: store.course(for: assignment.courseID)?.gradeScale ?? .standard)
+                                )
+                            }
+                            .listRowSeparator(.hidden).listRowBackground(Color.clear)
+                            .swipeActions {
+                                Button(role: .destructive) { store.deleteAssignment(assignment) } label: { Label("Delete", systemImage: "trash") }
+                            }
+                        }
+                    }
+                    .listStyle(.plain).scrollContentBackground(.hidden)
+                }
+            }
+            .background(MetisStyle.canvas.ignoresSafeArea())
+            .navigationTitle("Assignments")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingEditor = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add assignment")
+                        .disabled(store.courses.isEmpty)
+                }
+            }
+            .sheet(isPresented: $showingEditor) { AssignmentEditorView() }
+        }
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(selected ? .white : MetisStyle.muted)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(selected ? MetisStyle.navy : .white, in: Capsule())
+                .overlay(Capsule().stroke(selected ? MetisStyle.navy : MetisStyle.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: store.courses.isEmpty ? "books.vertical" : "checklist")
+                .font(.system(size: 33, weight: .light)).foregroundStyle(MetisStyle.blue)
+            Text(store.courses.isEmpty ? "Add a course first" : "No assignments here")
+                .font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+            Text(store.courses.isEmpty ? "Courses keep your work organized." : "Add one when you’re ready.")
+                .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
+            if store.courses.isEmpty {
+                NavigationLink("Go to Courses") { CoursesView() }.font(.system(size: 14, weight: .semibold))
+            } else {
+                Button("Add assignment") { showingEditor = true }.font(.system(size: 14, weight: .semibold))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
+    }
+}
+
+private struct AssignmentRow: View {
+    let assignment: Assignment
+    let courseName: String
+    let gradeSummary: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(courseName.uppercased()).font(.system(size: 10, weight: .bold)).tracking(0.8).foregroundStyle(MetisStyle.blue)
+                Spacer()
+                PriorityBadge(priority: assignment.priority)
+            }
+            Text(assignment.title).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+            HStack(spacing: 5) {
+                Image(systemName: "calendar")
+                Text(assignment.dueDate.formatted(date: .abbreviated, time: .shortened))
+                Text("·")
+                Text(assignment.status.rawValue)
+                Spacer()
+                Text(gradeSummary ?? assignment.estimatedMinutes.formattedMinutes)
+            }
+            .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
+        }
+        .padding(.vertical, 7).contentShape(Rectangle())
+    }
+}
+
+private struct PriorityBadge: View {
+    let priority: AssignmentPriority
+    private var color: Color {
+        switch priority {
+        case .low: MetisStyle.muted
+        case .normal: MetisStyle.blue
+        case .high: MetisStyle.red
+        }
+    }
+    var body: some View {
+        Text(priority.rawValue).font(.system(size: 10, weight: .semibold)).foregroundStyle(color)
+            .padding(.horizontal, 8).padding(.vertical, 4).background(color.opacity(0.1), in: Capsule())
+    }
+}
+
+struct CoursesView: View {
+    @EnvironmentObject private var store: MetisStore
+    @State private var showingAdd = false
+    @State private var pendingDelete: Course?
+    @State private var editingGradeScale: Course?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if store.courses.isEmpty {
+                    VStack(spacing: 11) {
+                        Image(systemName: "books.vertical").font(.system(size: 35, weight: .light)).foregroundStyle(MetisStyle.blue)
+                        Text("Your courses live here").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                        Text("Add modules or classes, then connect assignments to a course.")
+                            .font(.system(size: 13)).foregroundStyle(MetisStyle.muted).multilineTextAlignment(.center).frame(maxWidth: 280)
+                        Button { showingAdd = true } label: { Label("Add a course", systemImage: "plus") }
+                            .buttonStyle(.borderedProminent).tint(MetisStyle.navy).padding(.top, 3)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
+                } else {
+                    List {
+                        ForEach(store.courses) { course in
+                            HStack(spacing: 12) {
+                                RoundedRectangle(cornerRadius: 4).fill(Color(hex: course.colorHex)).frame(width: 8, height: 36)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(course.name).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                                    Text("\(store.assignments.filter { $0.courseID == course.id }.count) assignments")
+                                        .font(.system(size: 11)).foregroundStyle(MetisStyle.muted)
+                                }
+                                Spacer()
+                                Button { editingGradeScale = course } label: {
+                                    Image(systemName: "slider.horizontal.3").foregroundStyle(MetisStyle.blue)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Edit \(course.name) grade scale")
+                            }
+                            .padding(.vertical, 4).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                            .swipeActions {
+                                Button(role: .destructive) { pendingDelete = course } label: { Label("Delete", systemImage: "trash") }
+                            }
+                        }
+                    }
+                    .listStyle(.plain).scrollContentBackground(.hidden)
+                }
+            }
+            .background(MetisStyle.canvas.ignoresSafeArea())
+            .navigationTitle("Courses")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingAdd = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add course")
+                }
+            }
+            .sheet(isPresented: $showingAdd) { AddCourseSheet() }
+            .sheet(item: $editingGradeScale) { course in GradeScaleEditorView(course: course) }
+            .confirmationDialog("Delete this course and its assignments?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
+                Button("Delete course and assignments", role: .destructive) {
+                    if let pendingDelete { store.deleteCourse(pendingDelete) }
+                    pendingDelete = nil
+                }
+            }
+        }
+    }
+}
+
+private struct GradeScaleEditorView: View {
+    @EnvironmentObject private var store: MetisStore
+    @Environment(\.dismiss) private var dismiss
+    let course: Course
+    @State private var bands: [GradeBand]
+    @State private var showValidationError = false
+
+    init(course: Course) {
+        self.course = course
+        _bands = State(initialValue: course.gradeScale.bands)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Letter grade cutoffs") {
+                    ForEach(bands.indices, id: \.self) { index in
+                        HStack(spacing: 12) {
+                            TextField("Grade", text: $bands[index].letter)
+                                .textInputAutocapitalization(.characters)
+                                .frame(width: 54)
+                            Spacer()
+                            Text("at least").font(.footnote).foregroundStyle(MetisStyle.muted)
+                            TextField("0", value: $bands[index].minimumPercentage, format: .number)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 44)
+                            Text("%").foregroundStyle(MetisStyle.muted)
+                        }
+                    }
+                }
+                Section {
+                    Text("When a letter is entered, Metis converts it to the midpoint of that grade band. Percentage and fraction entries keep their exact percentage, then display the matching letter.")
+                        .font(.footnote).foregroundStyle(MetisStyle.muted)
+                }
+            }
+            .navigationTitle("Grade scale")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                }
+            }
+            .alert("Check the grade scale", isPresented: $showValidationError) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("Each grade needs a unique letter, and each cutoff must be between 0 and 100.")
+            }
+        }
+    }
+
+    private func save() {
+        let labels = bands.map { $0.letter.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+        let cutoffs = bands.map(\.minimumPercentage)
+        guard labels.allSatisfy({ !$0.isEmpty }), Set(labels).count == labels.count,
+              cutoffs.allSatisfy({ (0...100).contains($0) }), Set(cutoffs).count == cutoffs.count else {
+            showValidationError = true
+            return
+        }
+        store.updateGradeScale(courseID: course.id, scale: GradeScale(bands: zip(bands, labels).map { pair in
+            var updated = pair.0
+            updated.letter = pair.1
+            return updated
+        }))
+        dismiss()
+    }
+}
+
+private struct AddCourseSheet: View {
+    @EnvironmentObject private var store: MetisStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Course details") { TextField("Course or module name", text: $name).textInputAutocapitalization(.words) }
+                Section { Text("Your course list is saved on this device.").font(.footnote).foregroundStyle(MetisStyle.muted) }
+            }
+            .navigationTitle("New course").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { store.addCourse(name); dismiss() }
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+struct AssignmentEditorView: View {
+    @EnvironmentObject private var store: MetisStore
+    @Environment(\.dismiss) private var dismiss
+    private let original: Assignment?
+    @State private var title: String
+    @State private var courseID: UUID
+    @State private var dueDate: Date
+    @State private var priority: AssignmentPriority
+    @State private var estimatedMinutes: Int
+    @State private var status: AssignmentStatus
+    @State private var gradeValue: String
+    @State private var gradeFormat: GradeEntryFormat
+    @State private var showGradeError = false
+
+    init(assignment: Assignment? = nil) {
+        original = assignment
+        _title = State(initialValue: assignment?.title ?? "")
+        _courseID = State(initialValue: assignment?.courseID ?? UUID())
+        _dueDate = State(initialValue: assignment?.dueDate ?? Calendar.current.date(byAdding: .day, value: 3, to: .now) ?? .now)
+        _priority = State(initialValue: assignment?.priority ?? .normal)
+        _estimatedMinutes = State(initialValue: assignment?.estimatedMinutes ?? 60)
+        _status = State(initialValue: assignment?.status ?? .notStarted)
+        _gradeValue = State(initialValue: assignment?.grade?.enteredValue ?? "")
+        _gradeFormat = State(initialValue: assignment?.grade?.format ?? .percentage)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Assignment") {
+                    TextField("Assignment title", text: $title).textInputAutocapitalization(.sentences)
+                    Picker("Course", selection: $courseID) {
+                        ForEach(store.courses) { course in Text(course.name).tag(course.id) }
+                    }
+                    DatePicker("Due date", selection: $dueDate, displayedComponents: [.date, .hourAndMinute])
+                    Picker("Priority", selection: $priority) {
+                        ForEach(AssignmentPriority.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    Picker("Status", selection: $status) {
+                        ForEach(AssignmentStatus.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    Stepper(value: $estimatedMinutes, in: 10...1200, step: 10) {
+                        HStack { Text("Estimated time"); Spacer(); Text(estimatedMinutes.formattedMinutes).foregroundStyle(MetisStyle.muted) }
+                    }
+                }
+                Section("Grade") {
+                    Picker("Enter as", selection: $gradeFormat) {
+                        ForEach(GradeEntryFormat.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    TextField(gradeFormat.placeholder, text: $gradeValue)
+                        .keyboardType(gradeFormat == .letter ? .default : .numbersAndPunctuation)
+                        .textInputAutocapitalization(gradeFormat == .letter ? .characters : .never)
+                    if !gradeValue.isEmpty {
+                        if let grade = GradeRecord.parse(gradeValue, format: gradeFormat, scale: selectedCourseScale) {
+                            Label("\(grade.summary(using: selectedCourseScale)) when converted", systemImage: "checkmark.circle.fill")
+                                .font(.footnote).foregroundStyle(MetisStyle.green)
+                        } else {
+                            Text(gradeFormat.placeholder).font(.footnote).foregroundStyle(MetisStyle.red)
+                        }
+                    }
+                    if original?.grade != nil || !gradeValue.isEmpty {
+                        Button("Remove grade", role: .destructive) { gradeValue = "" }
+                    }
+                    Text("Grades convert to a percentage and letter using a default scale. Custom scales are planned for a later milestone.")
+                        .font(.footnote).foregroundStyle(MetisStyle.muted)
+                }
+            }
+            .navigationTitle(original == nil ? "New assignment" : "Edit assignment")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if store.course(for: courseID) == nil, let firstCourse = store.courses.first {
+                    courseID = firstCourse.id
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save)
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.courses.isEmpty)
+                }
+            }
+            .alert("Check the grade", isPresented: $showGradeError) { Button("OK", role: .cancel) { } }
+                message: { Text("Use a percentage from 0–100, a fraction like 17/20, or a letter such as B+.") }
+        }
+    }
+
+    private func save() {
+        let grade: GradeRecord?
+        if gradeValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            grade = nil
+        } else if let parsed = GradeRecord.parse(gradeValue, format: gradeFormat, scale: selectedCourseScale) {
+            grade = parsed
+        } else {
+            showGradeError = true
+            return
+        }
+        var assignment = original ?? Assignment(title: title, courseID: courseID, dueDate: dueDate)
+        assignment.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        assignment.courseID = courseID
+        assignment.dueDate = dueDate
+        assignment.priority = priority
+        assignment.estimatedMinutes = estimatedMinutes
+        assignment.status = status
+        assignment.grade = grade
+        store.saveAssignment(assignment)
+        dismiss()
+    }
+
+    private var selectedCourseScale: GradeScale {
+        store.course(for: courseID)?.gradeScale ?? .standard
+    }
+}
+
+struct AssignmentDetailView: View {
+    @EnvironmentObject private var store: MetisStore
+    let assignmentID: UUID
+    @State private var showEditor = false
+    @State private var showTaskEditor = false
+    @State private var selectedTask: ChecklistItem?
+
+    private var assignment: Assignment? { store.assignments.first { $0.id == assignmentID } }
+
+    var body: some View {
+        Group {
+            if let assignment {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 11) {
+                            HStack {
+                                Text(store.course(for: assignment.courseID)?.name ?? "Course")
+                                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(MetisStyle.blue)
+                                Spacer(); PriorityBadge(priority: assignment.priority)
+                            }
+                            Text(assignment.title).font(.system(size: 25, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                            Label(assignment.dueDate.formatted(date: .complete, time: .shortened), systemImage: "calendar")
+                                .font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                        }
+                        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+
+                        VStack(spacing: 0) {
+                            detailLine("Status", assignment.status.rawValue, "circle.lefthalf.filled")
+                            Divider().padding(.leading, 42)
+                            detailLine("Estimated time", assignment.estimatedMinutes.formattedMinutes, "clock")
+                            Divider().padding(.leading, 42)
+                            detailLine("Grade", assignment.grade?.summary(using: store.course(for: assignment.courseID)?.gradeScale ?? .standard) ?? "Not graded yet", "chart.bar")
+                        }
+                        .padding(.horizontal, 15).background(.white, in: RoundedRectangle(cornerRadius: 20))
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Task sheet").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                                    Text("Small steps make work easier to start.").font(.system(size: 11)).foregroundStyle(MetisStyle.muted)
+                                }
+                                Spacer()
+                                Button { showTaskEditor = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add subtask")
+                            }
+                            if assignment.checklist.isEmpty {
+                                Text("Add subtasks and attach notes to each one.")
+                                    .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
+                                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(.white, in: RoundedRectangle(cornerRadius: 17))
+                            } else {
+                                VStack(spacing: 0) {
+                                    ForEach(assignment.checklist) { item in
+                                        HStack(spacing: 11) {
+                                            Button {
+                                                store.updateChecklist(assignmentID: assignmentID) { items in
+                                                    guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+                                                    items[index].isComplete.toggle()
+                                                }
+                                            } label: {
+                                                Image(systemName: item.isComplete ? "checkmark.circle.fill" : "circle")
+                                                    .font(.system(size: 21)).foregroundStyle(item.isComplete ? MetisStyle.green : MetisStyle.muted)
+                                            }
+                                            .buttonStyle(.plain)
+                                            Button { selectedTask = item } label: {
+                                                VStack(alignment: .leading, spacing: 3) {
+                                                    Text(item.title).font(.system(size: 13, weight: .medium))
+                                                        .foregroundStyle(item.isComplete ? MetisStyle.muted : MetisStyle.ink)
+                                                        .strikethrough(item.isComplete)
+                                                    Text(item.notes.isEmpty ? "Add a note" : item.notes)
+                                                        .font(.system(size: 10)).foregroundStyle(MetisStyle.muted).lineLimit(1)
+                                                }
+                                                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                        .padding(.horizontal, 13).padding(.vertical, 11).background(.white)
+                                        if item.id != assignment.checklist.last?.id { Divider().padding(.leading, 46) }
+                                    }
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 17))
+                            }
+                        }
+                    }
+                    .padding(17)
+                }
+                .background(MetisStyle.canvas.ignoresSafeArea())
+                .navigationTitle("Assignment").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { showEditor = true } } }
+                .sheet(isPresented: $showEditor) { AssignmentEditorView(assignment: assignment) }
+                .sheet(isPresented: $showTaskEditor) {
+                    ChecklistEditorView { item in
+                        store.updateChecklist(assignmentID: assignmentID) { $0.append(item) }
+                    }
+                }
+                .sheet(item: $selectedTask) { item in
+                    ChecklistEditorView(item: item) { changed in
+                        store.updateChecklist(assignmentID: assignmentID) { items in
+                            guard let index = items.firstIndex(where: { $0.id == changed.id }) else { return }
+                            items[index] = changed
+                        }
+                    }
+                }
+            } else {
+                ContentUnavailableView("Assignment not found", systemImage: "doc.questionmark")
+            }
+        }
+    }
+
+    private func detailLine(_ title: String, _ value: String, _ symbol: String) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(MetisStyle.blue).frame(width: 23)
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
+            Spacer()
+            Text(value).font(.system(size: 12, weight: .semibold)).foregroundStyle(MetisStyle.ink)
+        }
+        .padding(.vertical, 13)
+    }
+}
+
+private struct ChecklistEditorView: View {
+    @Environment(\.dismiss) private var dismiss
+    private let original: ChecklistItem?
+    private let onSave: (ChecklistItem) -> Void
+    @State private var title: String
+    @State private var notes: String
+
+    init(item: ChecklistItem? = nil, onSave: @escaping (ChecklistItem) -> Void) {
+        original = item
+        self.onSave = onSave
+        _title = State(initialValue: item?.title ?? "")
+        _notes = State(initialValue: item?.notes ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Subtask") {
+                    TextField("What’s the next small step?", text: $title)
+                    TextField("Notes", text: $notes, axis: .vertical).lineLimit(3...7)
+                }
+            }
+            .navigationTitle(original == nil ? "New subtask" : "Edit subtask")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        var item = original ?? ChecklistItem(title: title)
+                        item.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        item.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+                        onSave(item)
+                        dismiss()
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+private extension Int {
+    var formattedMinutes: String {
+        guard self >= 60 else { return "\(self) min" }
+        let hours = self / 60
+        let minutes = self % 60
+        return minutes == 0 ? "\(hours) hr" : "\(hours) hr \(minutes) min"
+    }
+}
