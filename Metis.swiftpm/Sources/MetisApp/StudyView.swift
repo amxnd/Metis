@@ -123,21 +123,26 @@ struct StudyView: View {
             .frame(width: 220, height: 220)
             .padding(.vertical, 2)
 
-            HStack(spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 Button(action: toggleTimer) {
                     Label(primaryButtonTitle, systemImage: primaryButtonSymbol)
                         .frame(maxWidth: .infinity)
+                        .frame(height: 48)
                 }
                 .buttonStyle(.borderedProminent)
+                .controlSize(.large)
                 .tint(MetisStyle.navy)
 
                 if timerState != .ready {
                     Button(action: stopTimer) {
-                        Image(systemName: "stop.fill").frame(width: 48, height: 36)
+                        Label("Stop", systemImage: "stop.fill")
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 48)
                     }
                     .buttonStyle(.bordered)
+                    .controlSize(.large)
                     .tint(MetisStyle.red)
-                    .accessibilityLabel("Stop timer and save active study time")
+                    .frame(width: 104)
                 }
             }
             if phase == .breakTime && timerState != .ready {
