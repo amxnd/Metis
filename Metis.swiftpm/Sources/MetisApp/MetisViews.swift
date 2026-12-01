@@ -47,8 +47,6 @@ struct MetisRootView: View {
                 .tabItem { Label("Plan", systemImage: "calendar.badge.clock") }
             WorkView()
                 .tabItem { Label("Work", systemImage: "checklist") }
-            ModulesView()
-                .tabItem { Label("Modules", systemImage: "square.grid.2x2") }
             StudyView()
                 .tabItem { Label("Study", systemImage: "timer") }
         }
@@ -147,12 +145,16 @@ struct TodayView: View {
                         }
                         Spacer()
                         Button { activeSheet = .settings } label: {
-                            Image(systemName: "gearshape")
-                                .font(.system(size: 16, weight: .semibold)).foregroundStyle(MetisStyle.blue)
-                                .frame(width: 42, height: 42).background(MetisStyle.card, in: Circle())
+                            ToolbarCircleIcon(symbol: "gearshape")
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Settings")
+                    }
+
+                    HStack(spacing: 11) {
+                        SummaryTile(title: "Open work", value: "\(store.assignments.filter { $0.status == .notStarted || $0.status == .inProgress }.count + store.exams.count)", symbol: "circle.dashed")
+                        SummaryTile(title: "Modules", value: "\(store.courses.count)", symbol: "square.grid.2x2")
+                        SummaryTile(title: "Average grade", value: averageGradeLabel, symbol: "chart.bar")
                     }
 
                     HStack(spacing: 10) {
@@ -175,12 +177,6 @@ struct TodayView: View {
                     }
                     .padding(21).frame(maxWidth: .infinity, alignment: .leading)
                     .background(LinearGradient(colors: [MetisStyle.navy, MetisStyle.heroBlue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-
-                    HStack(spacing: 11) {
-                        SummaryTile(title: "Open work", value: "\(store.assignments.filter { $0.status == .notStarted || $0.status == .inProgress }.count)", symbol: "circle.dashed")
-                        SummaryTile(title: "Modules", value: "\(store.courses.count)", symbol: "square.grid.2x2")
-                        SummaryTile(title: "Average grade", value: averageGradeLabel, symbol: "chart.bar")
-                    }
 
                     Button { activeSheet = .documentTools } label: {
                         HStack(spacing: 13) {
@@ -254,26 +250,6 @@ struct TodayView: View {
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Your modules").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                        if store.courses.isEmpty {
-                            Text("Add a module to start organizing your work.")
-                                .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
-                                .padding(15).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 18))
-                        } else {
-                            ForEach(store.courses) { course in
-                                HStack(spacing: 10) {
-                                    Circle().fill(Color(hex: course.colorHex)).frame(width: 9, height: 9)
-                                    Text(course.name).font(.system(size: 14, weight: .medium)).foregroundStyle(MetisStyle.ink)
-                                    Spacer()
-                                    Text("\(store.assignments.filter { $0.courseID == course.id && $0.status != .graded }.count) open")
-                                        .font(.system(size: 11, weight: .medium)).foregroundStyle(MetisStyle.muted)
-                                }
-                                .padding(13).background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 16))
-                            }
-                        }
-                    }
                 }
                 .padding(18)
             }
@@ -319,7 +295,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("Version", value: "Metis 0.3.11")
+                    LabeledContent("Version", value: "Metis 0.3.12")
                 }
             }
             .navigationTitle("Settings")
@@ -334,6 +310,7 @@ private struct SettingsView: View {
                 GradeScaleEditorView(scale: store.gradeScale)
             }
         }
+        .preferredColorScheme(darkMode ? .dark : .light)
     }
 }
 
@@ -352,11 +329,25 @@ private struct SummaryTile: View {
         VStack(alignment: .leading, spacing: 9) {
             Image(systemName: symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(MetisStyle.blue)
             Text(value).font(.system(size: 21, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink).lineLimit(1).minimumScaleFactor(0.62)
-            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(MetisStyle.muted)
+            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(MetisStyle.muted).lineLimit(1).minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(13)
+        .frame(height: 104, alignment: .leading)
         .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 17).stroke(MetisStyle.border, lineWidth: 1))
+    }
+}
+
+private struct ToolbarCircleIcon: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(MetisStyle.blue)
+            .frame(width: 38, height: 38)
+            .background(MetisStyle.card, in: Circle())
+            .overlay(Circle().stroke(MetisStyle.border, lineWidth: 1))
     }
 }
 
@@ -367,7 +358,7 @@ struct WorkView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Keep every deadline in one place. Choose assignments or exams to view and manage your work.")
+                    Text("Keep modules, assignments, and exams together. Choose a section to manage it.")
                         .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
                     NavigationLink {
                         AssignmentsView(embedded: true)
@@ -388,6 +379,17 @@ struct WorkView: View {
                             count: "\(store.exams.count)",
                             detail: "Exam dates and preparation",
                             symbol: "text.book.closed"
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    NavigationLink {
+                        ModulesView(embedded: true)
+                    } label: {
+                        workCard(
+                            title: "Modules",
+                            count: "\(store.courses.count)",
+                            detail: "Classes and subjects",
+                            symbol: "square.grid.2x2"
                         )
                     }
                     .buttonStyle(.plain)
@@ -416,11 +418,59 @@ struct WorkView: View {
     }
 }
 
+private enum WorkEditorSheet: String, Identifiable {
+    case assignment
+    case exam
+    case module
+
+    var id: String { rawValue }
+}
+
+private struct QuietEmptyState: View {
+    let symbol: String
+    let createTitle: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 13) {
+            ZStack {
+                Circle().fill(MetisStyle.blue.opacity(0.12)).frame(width: 76, height: 76)
+                Image(systemName: symbol)
+                    .font(.system(size: 29, weight: .light))
+                    .foregroundStyle(MetisStyle.blue)
+                Image(systemName: "sparkle")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(MetisStyle.blue)
+                    .offset(x: 29, y: -27)
+            }
+            Text("It's quiet here..")
+                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .foregroundStyle(MetisStyle.ink)
+            Text("You haven't created any tasks yet. Start by creating your first task to see it here!")
+                .font(.system(size: 13))
+                .foregroundStyle(MetisStyle.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 290)
+            Button(action: action) {
+                Label(createTitle, systemImage: "plus")
+                    .font(.system(size: 14, weight: .semibold))
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(MetisStyle.navy)
+            .padding(.top, 3)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(24)
+    }
+}
+
 struct AssignmentsView: View {
     @EnvironmentObject private var store: MetisStore
     private let embedded: Bool
     @State private var filter: AssignmentStatus?
-    @State private var showingEditor = false
+    @State private var activeSheet: WorkEditorSheet?
 
     init(embedded: Bool = false) {
         self.embedded = embedded
@@ -441,48 +491,58 @@ struct AssignmentsView: View {
     }
 
     private var screen: some View {
-        VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    chip("All", selected: filter == nil) { filter = nil }
-                    ForEach(AssignmentStatus.allCases) { status in
-                        chip(status.rawValue, selected: filter == status) { filter = status }
-                    }
-                }
-                .padding(.horizontal, 16).padding(.vertical, 11)
-            }
-            if visibleAssignments.isEmpty {
-                emptyState
-            } else {
-                List {
-                    ForEach(visibleAssignments) { assignment in
-                        NavigationLink {
-                            AssignmentDetailView(assignmentID: assignment.id)
-                        } label: {
-                            AssignmentRow(
-                                assignment: assignment,
-                                courseName: store.course(for: assignment.courseID)?.name ?? "Module",
-                                gradeSummary: assignment.grade?.summary(using: store.gradeScale)
-                            )
-                        }
-                        .listRowSeparator(.hidden).listRowBackground(Color.clear)
-                        .swipeActions {
-                            Button(role: .destructive) { store.deleteAssignment(assignment) } label: { Label("Delete", systemImage: "trash") }
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    Text("Track deadlines, priorities, subtasks, and grades in one place.")
+                        .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            chip("All", selected: filter == nil) { filter = nil }
+                            ForEach(AssignmentStatus.allCases) { status in
+                                chip(status.rawValue, selected: filter == status) { filter = status }
+                            }
                         }
                     }
+                    if store.assignments.isEmpty {
+                        QuietEmptyState(
+                            symbol: "checklist",
+                            createTitle: store.courses.isEmpty ? "Create module" : "Create assignment"
+                        ) {
+                            activeSheet = store.courses.isEmpty ? .module : .assignment
+                        }
+                        .frame(minHeight: max(geometry.size.height - 115, 330))
+                    } else if visibleAssignments.isEmpty {
+                        Text("No assignments match this status.")
+                            .font(.system(size: 13, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                            .frame(maxWidth: .infinity, minHeight: max(geometry.size.height - 115, 330))
+                    } else {
+                        LazyVStack(spacing: 10) {
+                            ForEach(visibleAssignments) { assignment in
+                                assignmentCard(assignment)
+                            }
+                        }
+                    }
                 }
-                .listStyle(.plain).scrollContentBackground(.hidden)
+                .padding(16)
+                .frame(minHeight: geometry.size.height, alignment: .top)
             }
         }
         .background(MetisStyle.canvas.ignoresSafeArea())
         .navigationTitle("Assignments")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showingEditor = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add assignment")
-                    .disabled(store.courses.isEmpty)
+                Button { activeSheet = store.courses.isEmpty ? .module : .assignment } label: { ToolbarCircleIcon(symbol: "plus") }
+                    .accessibilityLabel(store.courses.isEmpty ? "Add module" : "Add assignment")
             }
         }
-        .sheet(isPresented: $showingEditor) { AssignmentEditorView() }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .assignment: AssignmentEditorView()
+            case .exam: ExamEditorView()
+            case .module: ModuleEditorSheet()
+            }
+        }
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -496,28 +556,42 @@ struct AssignmentsView: View {
         .buttonStyle(.plain)
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: store.courses.isEmpty ? "square.grid.2x2" : "checklist")
-                .font(.system(size: 33, weight: .light)).foregroundStyle(MetisStyle.blue)
-                Text(store.courses.isEmpty ? "Add a module first" : "No assignments here")
-                .font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                Text(store.courses.isEmpty ? "Modules keep your work organized." : "Add one when you’re ready.")
-                .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
-            if store.courses.isEmpty {
-                NavigationLink("Go to Modules") { ModulesView() }.font(.system(size: 14, weight: .semibold))
-            } else {
-                Button("Add assignment") { showingEditor = true }.font(.system(size: 14, weight: .semibold))
+    private func assignmentCard(_ assignment: Assignment) -> some View {
+        HStack(spacing: 0) {
+            NavigationLink {
+                AssignmentDetailView(assignmentID: assignment.id)
+            } label: {
+                AssignmentRow(
+                    assignment: assignment,
+                    courseName: store.course(for: assignment.courseID)?.name ?? "Module",
+                    gradeSummary: assignment.grade?.summary(using: store.gradeScale)
+                )
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .buttonStyle(.plain)
+            Menu {
+                Button(role: .destructive) { store.deleteAssignment(assignment) } label: {
+                    Label("Delete assignment", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(MetisStyle.muted)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .padding(.trailing, 7)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
+        .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(MetisStyle.border, lineWidth: 1))
     }
 }
 
 struct ExamsView: View {
     @EnvironmentObject private var store: MetisStore
     private let embedded: Bool
-    @State private var showingEditor = false
+    @State private var activeSheet: WorkEditorSheet?
 
     init(embedded: Bool = false) {
         self.embedded = embedded
@@ -538,73 +612,96 @@ struct ExamsView: View {
     }
 
     private var screen: some View {
-        Group {
-            if orderedExams.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: store.courses.isEmpty ? "square.grid.2x2" : "text.book.closed")
-                        .font(.system(size: 34, weight: .light)).foregroundStyle(MetisStyle.blue)
-                    Text(store.courses.isEmpty ? "Add a module first" : "No exams yet")
-                        .font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                    Text(store.courses.isEmpty ? "Modules keep exams organized." : "Add an exam and Metis will target five hours of preparation in your study plan.")
-                        .font(.system(size: 13)).foregroundStyle(MetisStyle.muted).multilineTextAlignment(.center)
-                        .padding(.horizontal, 28)
-                    if store.courses.isEmpty {
-                        NavigationLink("Go to Modules") { ModulesView() }
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    Text("See what’s coming and give each exam room for preparation.")
+                        .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
+                    if orderedExams.isEmpty {
+                        QuietEmptyState(
+                            symbol: "text.book.closed",
+                            createTitle: store.courses.isEmpty ? "Create module" : "Create exam"
+                        ) {
+                            activeSheet = store.courses.isEmpty ? .module : .exam
+                        }
+                        .frame(minHeight: max(geometry.size.height - 75, 360))
                     } else {
-                        Button("Add exam") { showingEditor = true }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(MetisStyle.canvas)
-            } else {
-                List {
-                    Section {
-                        Text("Metis schedules up to five hours of preparation for each exam. Generate your weekly plan to place the sessions around your routine.")
-                            .font(.footnote).foregroundStyle(MetisStyle.muted)
-                            .listRowBackground(Color.clear)
-                    }
-                    ForEach(orderedExams) { exam in
-                        NavigationLink {
-                            ExamEditorView(exam: exam)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(exam.title).font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                                    Spacer()
-                                    Text(exam.date.formatted(.dateTime.month(.abbreviated).day()))
-                                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(MetisStyle.blue)
-                                }
-                                Text(store.course(for: exam.courseID)?.name ?? "Module")
-                                    .font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
-                                HStack(spacing: 12) {
-                                    Label(exam.date.formatted(.dateTime.weekday(.wide).hour().minute()), systemImage: "calendar")
-                                    Label(exam.durationMinutes.formattedMinutes, systemImage: "clock")
-                                }
-                                .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                        HStack(spacing: 10) {
+                            Image(systemName: "sparkles").foregroundStyle(MetisStyle.blue)
+                            Text("Metis targets five hours of preparation before each exam. Generate a weekly plan to place sessions around your routine.")
+                                .font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
+                        }
+                        .padding(13)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        LazyVStack(spacing: 10) {
+                            ForEach(orderedExams) { exam in
+                                examCard(exam)
                             }
-                            .padding(.vertical, 5)
-                        }
-                        .listRowSeparator(.hidden).listRowBackground(Color.clear)
-                        .swipeActions {
-                            Button(role: .destructive) { store.deleteExam(exam) } label: { Label("Delete", systemImage: "trash") }
                         }
                     }
                 }
-                .listStyle(.plain).scrollContentBackground(.hidden)
+                .padding(16)
+                .frame(minHeight: geometry.size.height, alignment: .top)
             }
         }
         .background(MetisStyle.canvas.ignoresSafeArea())
         .navigationTitle("Exams")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showingEditor = true } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("Add exam")
-                    .disabled(store.courses.isEmpty)
+                Button { activeSheet = store.courses.isEmpty ? .module : .exam } label: { ToolbarCircleIcon(symbol: "plus") }
+                    .accessibilityLabel(store.courses.isEmpty ? "Add module" : "Add exam")
             }
         }
-        .sheet(isPresented: $showingEditor) {
-            NavigationStack { ExamEditorView() }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .assignment: AssignmentEditorView()
+            case .exam: ExamEditorView()
+            case .module: ModuleEditorSheet()
+            }
         }
+    }
+
+    private func examCard(_ exam: Exam) -> some View {
+        HStack(spacing: 0) {
+            NavigationLink {
+                ExamEditorView(exam: exam)
+            } label: {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Text(exam.title).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                        Spacer(minLength: 8)
+                        Text(exam.date.formatted(.dateTime.month(.abbreviated).day()))
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(MetisStyle.blue)
+                    }
+                    Text(store.course(for: exam.courseID)?.name ?? "Module")
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                    HStack(spacing: 12) {
+                        Label(exam.date.formatted(.dateTime.weekday(.wide).hour().minute()), systemImage: "calendar")
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                        Label(exam.durationMinutes.formattedMinutes, systemImage: "clock").lineLimit(1)
+                    }
+                    .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            Menu {
+                Button(role: .destructive) { store.deleteExam(exam) } label: {
+                    Label("Delete exam", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(MetisStyle.muted)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .padding(.trailing, 7)
+        }
+        .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(MetisStyle.border, lineWidth: 1))
     }
 }
 
@@ -733,69 +830,113 @@ private struct PriorityBadge: View {
 
 struct ModulesView: View {
     @EnvironmentObject private var store: MetisStore
+    private let embedded: Bool
     @State private var showingModuleEditor = false
     @State private var editingModule: Course?
     @State private var pendingDelete: Course?
 
+    init(embedded: Bool = false) {
+        self.embedded = embedded
+    }
+
     var body: some View {
-        NavigationStack {
-            Group {
-                if store.courses.isEmpty {
-                    VStack(spacing: 11) {
-                        Image(systemName: "books.vertical").font(.system(size: 35, weight: .light)).foregroundStyle(MetisStyle.blue)
-                        Text("Your modules live here").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                        Text("Add modules or classes, then connect assignments to a module.")
-                            .font(.system(size: 13)).foregroundStyle(MetisStyle.muted).multilineTextAlignment(.center).frame(maxWidth: 280)
-                        Button { editingModule = nil; showingModuleEditor = true } label: { Label("Add a module", systemImage: "plus") }
-                            .buttonStyle(.borderedProminent).tint(MetisStyle.navy).padding(.top, 3)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
-                } else {
-                    List {
-                        ForEach(store.courses) { course in
-                            HStack(spacing: 12) {
-                                RoundedRectangle(cornerRadius: 4).fill(Color(hex: course.colorHex)).frame(width: 8, height: 36)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(course.name).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                                    Text("\(store.assignments.filter { $0.courseID == course.id }.count) assignments")
-                                        .font(.system(size: 11)).foregroundStyle(MetisStyle.muted)
-                                }
-                                Spacer()
-                                Button {
-                                    editingModule = course
-                                    showingModuleEditor = true
-                                } label: {
-                                    Image(systemName: "pencil").foregroundStyle(MetisStyle.blue)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Edit module name")
-                            }
-                            .padding(.vertical, 4).listRowSeparator(.hidden).listRowBackground(Color.clear)
-                            .swipeActions {
-                                Button(role: .destructive) { pendingDelete = course } label: { Label("Delete", systemImage: "trash") }
+        Group {
+            if embedded {
+                screen
+            } else {
+                NavigationStack { screen }
+            }
+        }
+    }
+
+    private var screen: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    Text("Organize your classes and subjects, then connect assignments and exams to them.")
+                        .font(.system(size: 13)).foregroundStyle(MetisStyle.muted)
+                    if store.courses.isEmpty {
+                        QuietEmptyState(symbol: "books.vertical", createTitle: "Create module") {
+                            editingModule = nil
+                            showingModuleEditor = true
+                        }
+                        .frame(minHeight: max(geometry.size.height - 75, 360))
+                    } else {
+                        LazyVStack(spacing: 10) {
+                            ForEach(store.courses) { course in
+                                moduleCard(course)
                             }
                         }
                     }
-                    .listStyle(.plain).scrollContentBackground(.hidden)
                 }
-            }
-            .background(MetisStyle.canvas.ignoresSafeArea())
-            .navigationTitle("Modules")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { editingModule = nil; showingModuleEditor = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add module")
-                }
-            }
-            .sheet(isPresented: $showingModuleEditor) {
-                ModuleEditorSheet(module: editingModule)
-            }
-            .confirmationDialog("Delete this module and its assignments and exams?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
-                Button("Delete module, assignments, and exams", role: .destructive) {
-                    if let pendingDelete { store.deleteCourse(pendingDelete) }
-                    pendingDelete = nil
-                }
+                .padding(16)
+                .frame(minHeight: geometry.size.height, alignment: .top)
             }
         }
+        .background(MetisStyle.canvas.ignoresSafeArea())
+        .navigationTitle("Modules")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { editingModule = nil; showingModuleEditor = true } label: { ToolbarCircleIcon(symbol: "plus") }
+                    .accessibilityLabel("Add module")
+            }
+        }
+        .sheet(isPresented: $showingModuleEditor) {
+            ModuleEditorSheet(module: editingModule)
+        }
+        .confirmationDialog("Delete this module and its assignments and exams?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
+            Button("Delete module, assignments, and exams", role: .destructive) {
+                if let pendingDelete { store.deleteCourse(pendingDelete) }
+                pendingDelete = nil
+            }
+        }
+    }
+
+    private func moduleCard(_ course: Course) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                editingModule = course
+                showingModuleEditor = true
+            } label: {
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color(hex: course.colorHex))
+                        .frame(width: 8, height: 40)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(course.name).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                        let assignments = store.assignments.filter { $0.courseID == course.id }.count
+                        let exams = store.exams.filter { $0.courseID == course.id }.count
+                        Text("\(assignments) assignments · \(exams) exams")
+                            .font(.system(size: 11)).foregroundStyle(MetisStyle.muted)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "pencil").font(.system(size: 13, weight: .semibold)).foregroundStyle(MetisStyle.blue)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            Menu {
+                Button {
+                    editingModule = course
+                    showingModuleEditor = true
+                } label: {
+                    Label("Edit module", systemImage: "pencil")
+                }
+                Button(role: .destructive) { pendingDelete = course } label: {
+                    Label("Delete module", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(MetisStyle.muted)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .padding(.trailing, 7)
+        }
+        .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(MetisStyle.border, lineWidth: 1))
     }
 }
 
@@ -813,18 +954,28 @@ private struct GradeScaleEditorView: View {
         NavigationStack {
             Form {
                 Section("Letter grade cutoffs") {
-                    ForEach(bands.indices, id: \.self) { index in
+                    ForEach($bands) { $band in
                         HStack(spacing: 12) {
-                            TextField("Grade", text: $bands[index].letter)
+                            TextField("Grade", text: $band.letter)
                                 .textInputAutocapitalization(.characters)
                                 .frame(width: 54)
                             Spacer()
                             Text("at least").font(.footnote).foregroundStyle(MetisStyle.muted)
-                            TextField("0", value: $bands[index].minimumPercentage, format: .number)
+                            TextField("0", value: $band.minimumPercentage, format: .number)
                                 .keyboardType(.numberPad)
                                 .multilineTextAlignment(.trailing)
                                 .frame(width: 44)
                             Text("%").foregroundStyle(MetisStyle.muted)
+                            Button(role: .destructive) {
+                                guard bands.count > 1,
+                                      let index = bands.firstIndex(where: { $0.id == band.id }) else { return }
+                                bands.remove(at: index)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                            .disabled(bands.count <= 1)
+                            .accessibilityLabel("Delete \(band.letter) grade")
                         }
                     }
                 }

@@ -165,23 +165,25 @@ struct StudyView: View {
             HStack(alignment: .center, spacing: 10) {
                 Button(action: toggleTimer) {
                     Label(primaryButtonTitle, systemImage: primaryButtonSymbol)
+                        .font(.system(size: 13, weight: .semibold))
                         .frame(maxWidth: .infinity)
-                        .frame(height: 48)
+                        .frame(height: 40)
                 }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .controlSize(.regular)
                 .tint(MetisStyle.navy)
 
                 if timerState != .ready {
                     Button(action: stopTimer) {
                         Label("Stop", systemImage: "stop.fill")
+                            .font(.system(size: 13, weight: .semibold))
                             .frame(maxWidth: .infinity)
-                            .frame(height: 48)
+                            .frame(height: 40)
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.large)
+                    .controlSize(.regular)
                     .tint(MetisStyle.red)
-                    .frame(width: 104)
+                    .frame(width: 86)
                 }
             }
             if phase == .breakTime && timerState != .ready {

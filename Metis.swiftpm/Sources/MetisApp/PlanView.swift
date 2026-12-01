@@ -22,8 +22,18 @@ struct PlanView: View {
         (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: weekStart) }
     }
 
-    private var upcomingExams: [Exam] {
-        Array(store.exams.filter { $0.date >= .now }.sorted { $0.date < $1.date }.prefix(3))
+    private var upcomingWork: [PlanUpcomingItem] {
+        let assignments = store.assignments
+            .filter { $0.dueDate >= .now && $0.status != .submitted && $0.status != .graded }
+            .map(PlanUpcomingItem.assignment)
+        let exams = store.exams
+            .filter { $0.date >= .now }
+            .map(PlanUpcomingItem.exam)
+        return (assignments + exams).sorted { lhs, rhs in
+            if lhs.date != rhs.date { return lhs.date < rhs.date }
+            if lhs.priorityRank != rhs.priorityRank { return lhs.priorityRank < rhs.priorityRank }
+            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+        }
     }
 
     private var thisWeeksBlocks: [PlanBlock] {
@@ -80,7 +90,7 @@ struct PlanView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                     }
-                    upcomingExamSection
+                    upcomingWorkSection
                     agenda
                 }
                 .padding(17)
@@ -275,32 +285,33 @@ struct PlanView: View {
         }
     }
 
-    @ViewBuilder private var upcomingExamSection: some View {
-        if !upcomingExams.isEmpty {
+    @ViewBuilder private var upcomingWorkSection: some View {
+        if !upcomingWork.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Upcoming exams", systemImage: "text.book.closed.fill")
+                Label("Upcoming deadlines", systemImage: "calendar.badge.clock")
                     .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                ForEach(upcomingExams) { exam in
+                ForEach(upcomingWork.prefix(5)) { item in
                     Button {
-                        weekCursor = exam.date
-                        selectedDay = exam.date
+                        weekCursor = item.date
+                        selectedDay = item.date
                         plannerMessage = nil
                     } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: "text.book.closed.fill")
-                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(MetisStyle.red)
-                                .frame(width: 32, height: 32).background(MetisStyle.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                            Image(systemName: item.isExam ? "text.book.closed.fill" : "doc.text.fill")
+                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(item.isExam ? MetisStyle.red : MetisStyle.blue)
+                                .frame(width: 32, height: 32)
+                                .background((item.isExam ? MetisStyle.red : MetisStyle.blue).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(exam.title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                                Text(store.course(for: exam.courseID)?.name ?? "Module")
+                                Text(item.title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                                Text(store.course(for: item.courseID)?.name ?? "Module")
                                     .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
                             }
                             Spacer(minLength: 4)
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text(exam.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
+                                Text(item.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
                                     .font(.system(size: 10, weight: .semibold)).foregroundStyle(MetisStyle.blue)
                                     .lineLimit(1).minimumScaleFactor(0.75)
-                                Text(exam.durationMinutes.formattedMinutes).font(.system(size: 9)).foregroundStyle(MetisStyle.muted)
+                                Text(item.subtitle).font(.system(size: 9)).foregroundStyle(MetisStyle.muted)
                             }
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(MetisStyle.muted)
                         }
@@ -308,7 +319,7 @@ struct PlanView: View {
                         .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Show \(exam.title) in the Plan on \(exam.date.formatted(date: .complete, time: .shortened))")
+                    .accessibilityLabel("Show \(item.title) in the Plan on \(item.date.formatted(date: .complete, time: .shortened))")
                 }
             }
         }
@@ -375,6 +386,63 @@ struct PlanView: View {
                 showingMessage = true
             }
             isImportingCalendar = false
+        }
+    }
+}
+
+private enum PlanUpcomingItem: Identifiable {
+    case assignment(Assignment)
+    case exam(Exam)
+
+    var id: String {
+        switch self {
+        case .assignment(let assignment): "assignment-\(assignment.id.uuidString)"
+        case .exam(let exam): "exam-\(exam.id.uuidString)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .assignment(let assignment): assignment.title
+        case .exam(let exam): exam.title
+        }
+    }
+
+    var courseID: UUID {
+        switch self {
+        case .assignment(let assignment): assignment.courseID
+        case .exam(let exam): exam.courseID
+        }
+    }
+
+    var date: Date {
+        switch self {
+        case .assignment(let assignment): assignment.dueDate
+        case .exam(let exam): exam.date
+        }
+    }
+
+    var priorityRank: Int {
+        switch self {
+        case .assignment(let assignment):
+            switch assignment.priority {
+            case .high: 0
+            case .normal: 1
+            case .low: 2
+            }
+        case .exam: 1
+        }
+    }
+
+    var isExam: Bool {
+        if case .exam = self { return true }
+        return false
+    }
+
+    var subtitle: String {
+        switch self {
+        case .assignment(let assignment): assignment.estimatedMinutes.formattedMinutes
+        case .exam(let exam): exam.durationMinutes.formattedMinutes
         }
     }
 }

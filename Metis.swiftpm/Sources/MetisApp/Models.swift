@@ -83,7 +83,7 @@ struct GradeScale: Codable, Equatable {
 
     func letter(for percentage: Double) -> String {
         bands.sorted { $0.minimumPercentage > $1.minimumPercentage }
-            .first { percentage >= Double($0.minimumPercentage) }?.letter ?? "F"
+            .first { percentage >= Double($0.minimumPercentage) }?.letter ?? "—"
     }
 
     func hasSameCutoffs(as other: GradeScale) -> Bool {
@@ -380,3 +380,4 @@ struct MetisData: Codable {
         plannerPreferences = try values.decodeIfPresent(PlannerPreferences.self, forKey: .plannerPreferences) ?? PlannerPreferences()
     }
 }
+
