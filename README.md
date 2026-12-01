@@ -1,10 +1,10 @@
 # Metis
 
-Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. It helps students organize modules, assignments, exams, grades, and study time. Selected documents open directly in the markup editor, focus sessions run up to eight hours, and the timer no longer offers study routines.
+Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. It helps students organize modules, assignments, exams, grades, and study time. The document converter accepts multiple PDFs and images from Files and photo batches from Photos, focus sessions run up to eight hours, and the timer no longer offers study routines.
 
 ## Open in Swift Playgrounds
 
-1. Move `Metis-0.3.4-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
+1. Move `Metis-0.3.5-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
 2. Open the ZIP in Files, then open the extracted `Metis.swiftpm` project in Swift Playgrounds.
 3. Run it on iPad, or install/run it on a connected iPhone.
 
@@ -17,7 +17,7 @@ Metis stores its planner data on the device. It does not use accounts, a server,
 - Add assignments with due date and time, priority, status, estimated effort, subtasks, reminders, and an optional grade.
 - Add exams with a date and duration. The weekly planner targets up to five hours of preparation for each exam.
 - Enter grades as percentages, fractions, or letters. Set one editable letter-grade scale in **Settings → Grading**; it applies across modules and to the Home average.
-- Open **PDF & image tools** on Home to convert PDF pages to JPEG or PNG, combine images into a PDF, convert between JPEG and PNG, and mark up documents with a finger or Apple Pencil. Processing is on-device; marked-up PDFs are flattened, so their searchable text layer is not retained.
+- Open **PDF & image tools** on Home to import multiple PDFs and images, convert PDF pages to JPEG or PNG, combine images into a PDF, or convert between JPEG and PNG. Imports can be added from Files and Photos in separate batches; processing is on-device.
 - Use the Study tab for a configurable focus timer with compact duration presets from five minutes to eight hours. Break length is adjustable, and only active focus time is logged.
 - Link a focus session to an assignment or log it as general study. Planned study routines stay in Plan and are not selectable from the timer.
 - Use Plan to add recurring classes and commitments, optionally import timed Apple Calendar events, and review assignments, exams, and study sessions in a day-by-day agenda.

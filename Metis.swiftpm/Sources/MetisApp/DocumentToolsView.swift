@@ -1,13 +1,19 @@
 import PDFKit
-import PencilKit
 import PhotosUI
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-private enum DocumentSourceKind: Equatable {
-    case pdf
-    case images
+private struct ImportedPDF: Identifiable {
+    let id = UUID()
+    let name: String
+    let data: Data
+}
+
+private struct ImportedImage: Identifiable {
+    let id = UUID()
+    let name: String
+    let data: Data
 }
 
 private enum ImageExportFormat: String, CaseIterable, Identifiable {
@@ -18,43 +24,27 @@ private enum ImageExportFormat: String, CaseIterable, Identifiable {
     var fileExtension: String { self == .jpeg ? "jpg" : "png" }
 }
 
-private struct MarkupPresentation: Identifiable {
-    let id = UUID()
-    let pages: [UIImage]
-    let sourceName: String
-    let outputAsPDF: Bool
-}
-
 struct DocumentToolsView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var sourceKind: DocumentSourceKind?
-    @State private var sourceName = ""
-    @State private var pdfData: Data?
-    @State private var images: [UIImage] = []
+    @State private var pdfs: [ImportedPDF] = []
+    @State private var images: [ImportedImage] = []
     @State private var imageFormat: ImageExportFormat = .jpeg
     @State private var showingFileImporter = false
-    @State private var selectedPhoto: PhotosPickerItem?
-    @State private var markupPresentation: MarkupPresentation?
-    @State private var pendingMarkupExport: [URL]?
+    @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var exportedFiles: [URL] = []
     @State private var showingShareSheet = false
     @State private var errorMessage = ""
     @State private var showingError = false
+
+    private var hasSources: Bool { !pdfs.isEmpty || !images.isEmpty }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 17) {
                 introCard
                 sourceCard
-                if let sourceKind {
-                    conversionCard(for: sourceKind)
-                    Button(action: openMarkup) {
-                        Label("Mark up this file", systemImage: "pencil.tip.crop.circle")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(maxWidth: .infinity).padding(.vertical, 13)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(MetisStyle.blue)
+                if hasSources {
+                    conversionCard
                 }
                 if !exportedFiles.isEmpty {
                     exportedFilesCard
@@ -76,30 +66,10 @@ struct DocumentToolsView: View {
             allowsMultipleSelection: true,
             onCompletion: handleFileImport
         )
-        .onChange(of: selectedPhoto) { _, item in
-            guard let item else { return }
-            Task { @MainActor in
-                do {
-                    guard let data = try await item.loadTransferable(type: Data.self),
-                          let image = UIImage(data: data) else {
-                        showError("Metis couldn’t open that photo. Try choosing a JPEG or PNG image.")
-                        return
-                    }
-                    setImages([image], name: "Photo")
-                    selectedPhoto = nil
-                } catch {
-                    showError(error.localizedDescription)
-                }
-            }
-        }
-        .sheet(item: $markupPresentation, onDismiss: presentPendingMarkupExport) { presentation in
-            NavigationStack {
-                MarkupEditorView(pages: presentation.pages, sourceName: presentation.sourceName, outputAsPDF: presentation.outputAsPDF) { files in
-                    pendingMarkupExport = files
-                }
-            }
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
+        .onChange(of: selectedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            selectedPhotos = []
+            Task { @MainActor in await importPhotos(items) }
         }
         .sheet(isPresented: $showingShareSheet) {
             ActivityShareSheet(items: exportedFiles)
@@ -115,7 +85,7 @@ struct DocumentToolsView: View {
         VStack(alignment: .leading, spacing: 7) {
             Label("Works offline", systemImage: "lock.shield")
                 .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(.white)
-            Text("Convert PDFs to JPEG or PNG, combine images into a PDF, or draw notes on a document.")
+            Text("Select multiple PDFs and images, then convert PDF pages or combine images into a PDF.")
                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.84))
         }
         .padding(17).frame(maxWidth: .infinity, alignment: .leading)
@@ -124,7 +94,8 @@ struct DocumentToolsView: View {
 
     private var sourceCard: some View {
         VStack(alignment: .leading, spacing: 11) {
-            Text("Choose a file").font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+            Text("Add files or photos")
+                .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
             HStack(spacing: 9) {
                 Button { showingFileImporter = true } label: {
                     Label("Browse files", systemImage: "folder")
@@ -132,28 +103,44 @@ struct DocumentToolsView: View {
                 }
                 .buttonStyle(.borderedProminent).tint(MetisStyle.navy)
 
-                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 20, matching: .images) {
                     Label("Photos", systemImage: "photo")
                         .frame(maxWidth: .infinity).padding(.vertical, 11)
                 }
                 .buttonStyle(.bordered)
                 .tint(MetisStyle.blue)
             }
-            if let sourceKind {
+
+            if hasSources {
                 HStack(spacing: 10) {
-                    Image(systemName: sourceKind == .pdf ? "doc.text.fill" : "photo.on.rectangle.angled")
+                    Image(systemName: "doc.on.doc.fill")
                         .font(.system(size: 17)).foregroundStyle(MetisStyle.blue)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(sourceName).font(.system(size: 13, weight: .semibold)).foregroundStyle(MetisStyle.ink).lineLimit(1)
-                        Text(sourceKind == .pdf ? "PDF · \(pdfPageCount) pages" : "\(images.count) image\(images.count == 1 ? "" : "s")")
+                        Text(selectionSummary)
+                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(MetisStyle.ink)
+                        Text("Add more from Files or Photos, or clear this selection.")
                             .font(.system(size: 10)).foregroundStyle(MetisStyle.muted)
                     }
                     Spacer(minLength: 0)
-                    Button("Clear", role: .destructive, action: clearSource).font(.system(size: 11, weight: .medium))
+                    Button("Clear", role: .destructive, action: clearSources)
+                        .font(.system(size: 11, weight: .medium))
                 }
                 .padding(11).background(MetisStyle.canvas, in: RoundedRectangle(cornerRadius: 13))
+
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(pdfs.prefix(3))) { pdf in
+                        sourceRow(pdf.name, kind: "PDF", symbol: "doc.text")
+                    }
+                    ForEach(Array(images.prefix(3))) { image in
+                        sourceRow(image.name, kind: "Image", symbol: "photo")
+                    }
+                    if hiddenSourceCount > 0 {
+                        Text("And \(hiddenSourceCount) more selected")
+                            .font(.system(size: 10)).foregroundStyle(MetisStyle.muted)
+                    }
+                }
             } else {
-                Text("Choose one PDF or one or more JPEG or PNG images.")
+                Text("Choose one or more PDFs, JPEGs, or PNGs. Reopen either picker to add another batch.")
                     .font(.system(size: 11)).foregroundStyle(MetisStyle.muted)
             }
         }
@@ -161,23 +148,47 @@ struct DocumentToolsView: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(MetisStyle.border, lineWidth: 1))
     }
 
-    private func conversionCard(for kind: DocumentSourceKind) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Text("Convert").font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+    private var selectionSummary: String {
+        var parts: [String] = []
+        if !pdfs.isEmpty { parts.append("\(pdfs.count) PDF\(pdfs.count == 1 ? "" : "s")") }
+        if !images.isEmpty { parts.append("\(images.count) image\(images.count == 1 ? "" : "s")") }
+        return parts.joined(separator: " · ")
+    }
+
+    private var hiddenSourceCount: Int {
+        max(0, pdfs.count - 3) + max(0, images.count - 3)
+    }
+
+    private func sourceRow(_ name: String, kind: String, symbol: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol).frame(width: 15)
+            Text(name).lineLimit(1)
+            Spacer(minLength: 5)
+            Text(kind)
+        }
+        .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
+    }
+
+    private var conversionCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Convert")
+                .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
             Picker("Image format", selection: $imageFormat) {
                 ForEach(ImageExportFormat.allCases) { format in Text(format.rawValue).tag(format) }
             }
             .pickerStyle(.segmented)
 
-            if kind == .pdf {
-                Button(action: convertPDFToImages) {
-                    Label("Convert PDF pages to \(imageFormat.rawValue)", systemImage: "photo.stack")
+            if !pdfs.isEmpty {
+                Button(action: convertPDFsToImages) {
+                    Label("Convert \(pdfs.count) PDF\(pdfs.count == 1 ? "" : "s") to \(imageFormat.rawValue)", systemImage: "photo.stack")
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
                 }
                 .buttonStyle(.borderedProminent).tint(MetisStyle.navy)
-            } else {
+            }
+
+            if !images.isEmpty {
                 Button(action: convertImagesToPDF) {
-                    Label("Combine images into PDF", systemImage: "doc.badge.plus")
+                    Label("Combine \(images.count) image\(images.count == 1 ? "" : "s") into PDF", systemImage: "doc.badge.plus")
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
                 }
                 .buttonStyle(.borderedProminent).tint(MetisStyle.navy)
@@ -195,10 +206,14 @@ struct DocumentToolsView: View {
 
     private var exportedFilesCard: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Label("Export ready", systemImage: "checkmark.circle.fill")
+            Label("Export ready · \(exportedFiles.count) file\(exportedFiles.count == 1 ? "" : "s")", systemImage: "checkmark.circle.fill")
                 .font(.system(size: 14, weight: .semibold)).foregroundStyle(MetisStyle.green)
-            ForEach(exportedFiles, id: \.absoluteString) { file in
+            ForEach(Array(exportedFiles.prefix(5)), id: \.absoluteString) { file in
                 Text(file.lastPathComponent).font(.system(size: 11)).foregroundStyle(MetisStyle.muted).lineLimit(1)
+            }
+            if exportedFiles.count > 5 {
+                Text("And \(exportedFiles.count - 5) more")
+                    .font(.system(size: 10)).foregroundStyle(MetisStyle.muted)
             }
             Button { showingShareSheet = true } label: {
                 Label("Share or save to Files", systemImage: "square.and.arrow.up")
@@ -211,79 +226,114 @@ struct DocumentToolsView: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(MetisStyle.border, lineWidth: 1))
     }
 
-    private var pdfPageCount: Int {
-        guard let pdfData, let document = PDFDocument(data: pdfData) else { return 0 }
-        return document.pageCount
-    }
-
     private func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            var importedPDF: Data?
-            var importedPDFName = ""
-            var importedImages: [UIImage] = []
-            var imageNames: [String] = []
+            var newPDFs: [ImportedPDF] = []
+            var newImages: [ImportedImage] = []
+            var failedCount = 0
 
             for url in urls {
                 let hasScopedAccess = url.startAccessingSecurityScopedResource()
                 defer { if hasScopedAccess { url.stopAccessingSecurityScopedResource() } }
-                guard let data = try? Data(contentsOf: url) else { continue }
-                if url.pathExtension.lowercased() == "pdf", PDFDocument(data: data) != nil {
-                    importedPDF = data
-                    importedPDFName = url.deletingPathExtension().lastPathComponent
-                    break
+                guard let data = try? Data(contentsOf: url) else {
+                    failedCount += 1
+                    continue
                 }
-                if let image = UIImage(data: data) {
-                    importedImages.append(image)
-                    imageNames.append(url.deletingPathExtension().lastPathComponent)
+                if url.pathExtension.lowercased() == "pdf" {
+                    guard let document = PDFDocument(data: data), document.pageCount > 0 else {
+                        failedCount += 1
+                        continue
+                    }
+                    newPDFs.append(ImportedPDF(name: url.deletingPathExtension().lastPathComponent, data: data))
+                } else if UIImage(data: data) != nil {
+                    newImages.append(ImportedImage(name: url.deletingPathExtension().lastPathComponent, data: data))
+                } else {
+                    failedCount += 1
                 }
             }
 
-            if let importedPDF {
-                pdfData = importedPDF
-                images = []
-                sourceKind = .pdf
-                sourceName = importedPDFName
-            } else if !importedImages.isEmpty {
-                pdfData = nil
-                images = importedImages
-                sourceKind = .images
-                sourceName = imageNames.first ?? "Images"
-            } else {
-                showError("Choose a readable PDF, JPEG, or PNG file.")
-            }
+            pdfs.append(contentsOf: newPDFs)
+            images.append(contentsOf: newImages)
+            reportImportResult(addedCount: newPDFs.count + newImages.count, failedCount: failedCount)
         case .failure(let error):
             showError(error.localizedDescription)
         }
     }
 
-    private func setImages(_ newImages: [UIImage], name: String) {
-        pdfData = nil
-        images = newImages
-        sourceKind = .images
-        sourceName = name
+    @MainActor
+    private func importPhotos(_ items: [PhotosPickerItem]) async {
+        var newImages: [ImportedImage] = []
+        var failedCount = 0
+        let firstNumber = images.count + 1
+
+        for (index, item) in items.enumerated() {
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self),
+                      UIImage(data: data) != nil else {
+                    failedCount += 1
+                    continue
+                }
+                newImages.append(ImportedImage(name: "Photo \(firstNumber + index)", data: data))
+            } catch {
+                failedCount += 1
+            }
+        }
+
+        images.append(contentsOf: newImages)
+        reportImportResult(addedCount: newImages.count, failedCount: failedCount)
     }
 
-    private func clearSource() {
-        sourceKind = nil
-        sourceName = ""
-        pdfData = nil
+    private func reportImportResult(addedCount: Int, failedCount: Int) {
+        if addedCount == 0 {
+            showError("Metis couldn’t read those files. Choose PDFs, JPEGs, or PNGs and try again.")
+        } else if failedCount > 0 {
+            showError("Added \(addedCount) item\(addedCount == 1 ? "" : "s"). \(failedCount) item\(failedCount == 1 ? " was" : "s were") skipped because Metis couldn’t read it.")
+        }
+    }
+
+    private func clearSources() {
+        pdfs = []
         images = []
+        selectedPhotos = []
     }
 
-    private func convertPDFToImages() {
+    private func convertPDFsToImages() {
         do {
-            let pages = try renderedPDFPages()
-            presentExport(try DocumentExportStorage.writeImages(pages, baseName: sourceName, format: imageFormat))
+            var urls: [URL] = []
+            for pdf in pdfs {
+                urls.append(contentsOf: try convertPDFToImages(pdf))
+            }
+            guard !urls.isEmpty else { throw DocumentToolError.invalidPDF }
+            presentExport(urls)
         } catch {
             showError(error.localizedDescription)
         }
     }
 
+    private func convertPDFToImages(_ pdf: ImportedPDF) throws -> [URL] {
+        guard let document = PDFDocument(data: pdf.data), document.pageCount > 0 else {
+            throw DocumentToolError.invalidPDF
+        }
+        var urls: [URL] = []
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index) else { continue }
+            let bounds = page.bounds(for: .mediaBox)
+            let longestSide = max(bounds.width, bounds.height)
+            guard bounds.width > 0, bounds.height > 0, longestSide > 0 else { continue }
+            let scale = min(2, 2400 / longestSide)
+            let targetSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+            let image = page.thumbnail(of: targetSize, for: .mediaBox)
+            let pageName = "\(pdf.name)-page-\(index + 1)"
+            urls.append(contentsOf: try DocumentExportStorage.writeImages([image], baseName: pageName, format: imageFormat))
+        }
+        return urls
+    }
+
     private func convertImagesToPDF() {
         do {
-            let data = try DocumentExportStorage.makePDF(from: images)
-            let url = try DocumentExportStorage.write(data, baseName: sourceName, suffix: "converted", fileExtension: "pdf")
+            let data = try DocumentExportStorage.makePDF(from: images.map(\.data))
+            let url = try DocumentExportStorage.write(data, baseName: "Combined-Images", suffix: "converted", fileExtension: "pdf")
             presentExport([url])
         } catch {
             showError(error.localizedDescription)
@@ -292,61 +342,20 @@ struct DocumentToolsView: View {
 
     private func convertImagesToSelectedFormat() {
         do {
-            presentExport(try DocumentExportStorage.writeImages(images, baseName: sourceName, format: imageFormat))
+            let files = try images.map { try DocumentExportStorage.writeImage($0.data, baseName: $0.name, format: imageFormat) }
+            presentExport(files)
         } catch {
             showError(error.localizedDescription)
         }
-    }
-
-    private func openMarkup() {
-        do {
-            let pages: [UIImage]
-            if sourceKind == .pdf {
-                pages = try renderedPDFPages()
-            } else {
-                pages = images
-            }
-            guard !pages.isEmpty else {
-                showError("This file does not contain any pages to mark up.")
-                return
-            }
-            markupPresentation = MarkupPresentation(
-                pages: pages,
-                sourceName: sourceName,
-                outputAsPDF: sourceKind == .pdf
-            )
-        } catch {
-            showError(error.localizedDescription)
-        }
-    }
-
-    private func renderedPDFPages() throws -> [UIImage] {
-        guard let pdfData, let document = PDFDocument(data: pdfData), document.pageCount > 0 else {
-            throw DocumentToolError.invalidPDF
-        }
-        var pages: [UIImage] = []
-        for index in 0..<document.pageCount {
-            guard let page = document.page(at: index) else { continue }
-            let bounds = page.bounds(for: .mediaBox)
-            let longestSide = max(bounds.width, bounds.height)
-            guard bounds.width > 0, bounds.height > 0, longestSide > 0 else { continue }
-            let scale = min(2, 2400 / longestSide)
-            let targetSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
-            pages.append(page.thumbnail(of: targetSize, for: .mediaBox))
-        }
-        guard !pages.isEmpty else { throw DocumentToolError.invalidPDF }
-        return pages
     }
 
     private func presentExport(_ files: [URL]) {
+        guard !files.isEmpty else {
+            showError("Metis couldn’t create any output files.")
+            return
+        }
         exportedFiles = files
         showingShareSheet = true
-    }
-
-    private func presentPendingMarkupExport() {
-        guard let pendingMarkupExport else { return }
-        self.pendingMarkupExport = nil
-        presentExport(pendingMarkupExport)
     }
 
     private func showError(_ message: String) {
@@ -358,18 +367,23 @@ struct DocumentToolsView: View {
 private enum DocumentToolError: LocalizedError {
     case invalidPDF
     case noImages
-    case cannotCreatePDF
 
     var errorDescription: String? {
         switch self {
         case .invalidPDF: "Metis couldn’t read any pages in that PDF."
         case .noImages: "Choose at least one image."
-        case .cannotCreatePDF: "Metis couldn’t create the PDF."
         }
     }
 }
 
 private enum DocumentExportStorage {
+    static func writeImage(_ imageData: Data, baseName: String, format: ImageExportFormat) throws -> URL {
+        guard let image = UIImage(data: imageData) else { throw DocumentToolError.noImages }
+        let data = format == .png ? image.pngData() : image.jpegData(compressionQuality: 0.92)
+        guard let data else { throw DocumentToolError.noImages }
+        return try write(data, baseName: baseName, suffix: "converted", fileExtension: format.fileExtension)
+    }
+
     static func writeImages(_ images: [UIImage], baseName: String, format: ImageExportFormat) throws -> [URL] {
         guard !images.isEmpty else { throw DocumentToolError.noImages }
         var urls: [URL] = []
@@ -389,13 +403,17 @@ private enum DocumentExportStorage {
         return urls
     }
 
-    static func makePDF(from images: [UIImage]) throws -> Data {
-        guard let firstImage = images.first, firstImage.size.width > 0, firstImage.size.height > 0 else {
+    static func makePDF(from imageData: [Data]) throws -> Data {
+        guard let firstData = imageData.first,
+              let firstImage = UIImage(data: firstData),
+              firstImage.size.width > 0,
+              firstImage.size.height > 0 else {
             throw DocumentToolError.noImages
         }
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: firstImage.size))
         return renderer.pdfData { context in
-            for image in images {
+            for data in imageData {
+                guard let image = UIImage(data: data) else { continue }
                 let pageBounds = CGRect(origin: .zero, size: image.size)
                 context.beginPage(withBounds: pageBounds, pageInfo: [:])
                 image.draw(in: pageBounds)
@@ -420,259 +438,6 @@ private enum DocumentExportStorage {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
         let components = value.components(separatedBy: allowed.inverted).filter { !$0.isEmpty }
         return components.isEmpty ? "Metis" : components.joined(separator: "-")
-    }
-}
-
-private enum MarkupTool: String, CaseIterable, Identifiable {
-    case pen = "Pen"
-    case highlighter = "Highlighter"
-    case eraser = "Eraser"
-
-    var id: String { rawValue }
-    var symbol: String {
-        switch self {
-        case .pen: "pencil.tip"
-        case .highlighter: "highlighter"
-        case .eraser: "eraser"
-        }
-    }
-
-    var pencilKitTool: PKTool {
-        switch self {
-        case .pen: PKInkingTool(.pen, color: .systemBlue, width: 4)
-        case .highlighter: PKInkingTool(.marker, color: UIColor.systemYellow.withAlphaComponent(0.45), width: 18)
-        case .eraser: PKEraserTool(.bitmap)
-        }
-    }
-}
-
-private struct MarkupEditorView: View {
-    @Environment(\.dismiss) private var dismiss
-    private let pages: [UIImage]
-    private let sourceName: String
-    private let outputAsPDF: Bool
-    private let onExport: ([URL]) -> Void
-    @State private var drawings: [PKDrawing]
-    @State private var canvasSizes: [CGSize]
-    @State private var pageIndex = 0
-    @State private var selectedTool: MarkupTool = .pen
-    @State private var outputFormat: ImageExportFormat = .png
-    @State private var errorMessage = ""
-    @State private var showingError = false
-
-    init(pages: [UIImage], sourceName: String, outputAsPDF: Bool, onExport: @escaping ([URL]) -> Void) {
-        self.pages = pages
-        self.sourceName = sourceName
-        self.outputAsPDF = outputAsPDF
-        self.onExport = onExport
-        _drawings = State(initialValue: Array(repeating: PKDrawing(), count: pages.count))
-        _canvasSizes = State(initialValue: Array(repeating: .zero, count: pages.count))
-    }
-
-    var body: some View {
-        VStack(spacing: 12) {
-            GeometryReader { proxy in
-                if let image = currentPageImage {
-                    let canvasSize = fittedSize(for: image, in: proxy.size)
-                    ZStack {
-                        Color(uiColor: .secondarySystemBackground)
-                        Image(uiImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: canvasSize.width, height: canvasSize.height)
-                        PencilCanvasView(drawing: currentDrawing, tool: selectedTool)
-                            .frame(width: canvasSize.width, height: canvasSize.height)
-                            .clipped()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .onAppear { updateCanvasSize(canvasSize) }
-                    .onChange(of: proxy.size) { _, newSize in
-                        updateCanvasSize(fittedSize(for: image, in: newSize))
-                    }
-                    .id(pageIndex)
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "doc.text.magnifyingglass")
-                            .font(.system(size: 28, weight: .light)).foregroundStyle(MetisStyle.blue)
-                        Text("Page preview unavailable")
-                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(MetisStyle.ink)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(minHeight: 360, maxHeight: .infinity)
-
-            if pages.count > 1 {
-                HStack {
-                    Button { pageIndex = max(0, pageIndex - 1) } label: { Label("Previous", systemImage: "chevron.left") }
-                        .disabled(pageIndex == 0)
-                    Spacer()
-                    Text("Page \(pageIndex + 1) of \(pages.count)").font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
-                    Spacer()
-                    Button { pageIndex = min(pages.count - 1, pageIndex + 1) } label: { Label("Next", systemImage: "chevron.right") }
-                        .disabled(pageIndex == pages.count - 1)
-                }
-                .font(.system(size: 11, weight: .medium))
-                .padding(.horizontal, 16)
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(MarkupTool.allCases) { tool in
-                        Button { selectedTool = tool } label: {
-                            Label(tool.rawValue, systemImage: tool.symbol)
-                                .font(.system(size: 11, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 8)
-                                .foregroundStyle(selectedTool == tool ? .white : MetisStyle.blue)
-                                .background(selectedTool == tool ? MetisStyle.navy : MetisStyle.card, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Button(role: .destructive, action: clearCurrentPage) {
-                        Label("Clear page", systemImage: "trash")
-                            .font(.system(size: 11, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 8)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!drawings.indices.contains(pageIndex))
-                }
-                .padding(.horizontal, 15)
-            }
-
-            if !outputAsPDF {
-                Picker("Save images as", selection: $outputFormat) {
-                    ForEach(ImageExportFormat.allCases) { format in Text(format.rawValue).tag(format) }
-                }
-                .pickerStyle(.segmented).padding(.horizontal, 16)
-            }
-            Text(outputAsPDF
-                 ? "Draw with your finger or Apple Pencil. Marked-up PDF pages are flattened to images, so searchable text is not retained."
-                 : "Draw with your finger or Apple Pencil, then save the marked pages as JPEG or PNG.")
-                .font(.system(size: 10)).foregroundStyle(MetisStyle.muted).padding(.horizontal, 16)
-        }
-        .background(MetisStyle.canvas.ignoresSafeArea())
-        .navigationTitle("Markup")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) { Button("Save", action: saveMarkup).disabled(pages.isEmpty) }
-        }
-        .alert("Couldn’t save markup", isPresented: $showingError) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(errorMessage)
-        }
-    }
-
-    private var currentPageImage: UIImage? {
-        guard pages.indices.contains(pageIndex) else { return nil }
-        return pages[pageIndex]
-    }
-
-    private var currentDrawing: Binding<PKDrawing> {
-        Binding(
-            get: {
-                guard drawings.indices.contains(pageIndex) else { return PKDrawing() }
-                return drawings[pageIndex]
-            },
-            set: { drawing in
-                guard drawings.indices.contains(pageIndex) else { return }
-                drawings[pageIndex] = drawing
-            }
-        )
-    }
-
-    private func fittedSize(for image: UIImage, in availableSize: CGSize) -> CGSize {
-        guard availableSize.width > 0, availableSize.height > 0 else { return .zero }
-        let imageWidth = max(image.size.width, 1)
-        let imageHeight = max(image.size.height, 1)
-        let scale = min(availableSize.width / imageWidth, availableSize.height / imageHeight)
-        return CGSize(width: imageWidth * scale, height: imageHeight * scale)
-    }
-
-    private func updateCanvasSize(_ size: CGSize) {
-        guard canvasSizes.indices.contains(pageIndex), size.width > 0, size.height > 0 else { return }
-        if canvasSizes[pageIndex] != size { canvasSizes[pageIndex] = size }
-    }
-
-    private func clearCurrentPage() {
-        guard drawings.indices.contains(pageIndex) else { return }
-        drawings[pageIndex] = PKDrawing()
-    }
-
-    private func flattenedPage(_ index: Int) -> UIImage {
-        let image = pages[index]
-        guard drawings.indices.contains(index), canvasSizes.indices.contains(index),
-              !drawings[index].strokes.isEmpty, canvasSizes[index].width > 0, canvasSizes[index].height > 0 else { return image }
-        let overlay = drawings[index].image(from: CGRect(origin: .zero, size: canvasSizes[index]), scale: 1)
-        let renderer = UIGraphicsImageRenderer(size: image.size)
-        return renderer.image { _ in
-            let bounds = CGRect(origin: .zero, size: image.size)
-            image.draw(in: bounds)
-            overlay.draw(in: bounds)
-        }
-    }
-
-    private func saveMarkup() {
-        guard !pages.isEmpty else {
-            errorMessage = "There are no pages to save. Choose a PDF or image again and reopen markup."
-            showingError = true
-            return
-        }
-        do {
-            let editedPages = pages.indices.map { flattenedPage($0) }
-            if outputAsPDF {
-                let data = try DocumentExportStorage.makePDF(from: editedPages)
-                let url = try DocumentExportStorage.write(data, baseName: sourceName, suffix: "marked-up", fileExtension: "pdf")
-                onExport([url])
-            } else {
-                let urls = try DocumentExportStorage.writeImages(editedPages, baseName: sourceName, format: outputFormat)
-                onExport(urls)
-            }
-            dismiss()
-        } catch {
-            errorMessage = error.localizedDescription
-            showingError = true
-        }
-    }
-}
-
-private struct PencilCanvasView: UIViewRepresentable {
-    @Binding var drawing: PKDrawing
-    var tool: MarkupTool
-
-    func makeUIView(context: Context) -> PKCanvasView {
-        let canvas = PKCanvasView()
-        canvas.backgroundColor = .clear
-        canvas.isOpaque = false
-        canvas.drawingPolicy = .anyInput
-        canvas.isScrollEnabled = false
-        canvas.delegate = context.coordinator
-        canvas.tool = tool.pencilKitTool
-        return canvas
-    }
-
-    func updateUIView(_ canvas: PKCanvasView, context: Context) {
-        let coordinator = context.coordinator
-        coordinator.parent = self
-        if canvas.drawing != drawing {
-            coordinator.isApplyingExternalDrawing = true
-            canvas.drawing = drawing
-            coordinator.isApplyingExternalDrawing = false
-        }
-        canvas.tool = tool.pencilKitTool
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
-
-    final class Coordinator: NSObject, PKCanvasViewDelegate {
-        var parent: PencilCanvasView
-        var isApplyingExternalDrawing = false
-
-        init(parent: PencilCanvasView) { self.parent = parent }
-
-        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-            guard !isApplyingExternalDrawing else { return }
-            parent.drawing = canvasView.drawing
-        }
     }
 }
 

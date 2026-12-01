@@ -125,7 +125,7 @@ struct TodayView: View {
                                 .frame(width: 42, height: 42).background(MetisStyle.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("PDF & image tools").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                                Text("Convert and mark up files offline").font(.system(size: 11)).foregroundStyle(MetisStyle.muted)
+                                Text("Convert PDFs and images offline").font(.system(size: 11)).foregroundStyle(MetisStyle.muted)
                             }
                             Spacer()
                             Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(MetisStyle.muted)
