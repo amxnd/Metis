@@ -56,12 +56,76 @@ struct MetisRootView: View {
     }
 }
 
+private enum HomeDeadlineItem: Identifiable {
+    case assignment(Assignment)
+    case exam(Exam)
+
+    var id: String {
+        switch self {
+        case .assignment(let assignment): "assignment-\(assignment.id.uuidString)"
+        case .exam(let exam): "exam-\(exam.id.uuidString)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .assignment(let assignment): assignment.title
+        case .exam(let exam): exam.title
+        }
+    }
+
+    var courseID: UUID {
+        switch self {
+        case .assignment(let assignment): assignment.courseID
+        case .exam(let exam): exam.courseID
+        }
+    }
+
+    var deadline: Date {
+        switch self {
+        case .assignment(let assignment): assignment.dueDate
+        case .exam(let exam): exam.date
+        }
+    }
+
+    var durationMinutes: Int {
+        switch self {
+        case .assignment(let assignment): assignment.estimatedMinutes
+        case .exam(let exam): exam.durationMinutes
+        }
+    }
+
+    var priority: AssignmentPriority? {
+        guard case .assignment(let assignment) = self else { return nil }
+        return assignment.priority
+    }
+
+    var priorityRank: Int {
+        switch priority {
+        case .high: 0
+        case .normal, nil: 1
+        case .low: 2
+        }
+    }
+}
+
 struct TodayView: View {
     @EnvironmentObject private var store: MetisStore
     @State private var activeSheet: HomeSheet?
 
-    private var nextAssignment: Assignment? {
-        store.assignments.first { $0.status != .submitted && $0.status != .graded }
+    private var upcomingDeadlines: [HomeDeadlineItem] {
+        let assignments = store.assignments
+            .filter { $0.status != .submitted && $0.status != .graded }
+            .map(HomeDeadlineItem.assignment)
+        let exams = store.exams
+            .filter { $0.date >= .now }
+            .map(HomeDeadlineItem.exam)
+
+        return (assignments + exams).sorted { lhs, rhs in
+            if lhs.deadline != rhs.deadline { return lhs.deadline < rhs.deadline }
+            if lhs.priorityRank != rhs.priorityRank { return lhs.priorityRank < rhs.priorityRank }
+            return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+        }
     }
 
     private var averageGradeLabel: String {
@@ -138,38 +202,51 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 11) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Up next").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                            Text("Your nearest open deadline").font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
+                            Text("Ordered by deadline, then priority").font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
                         }
-                        if let assignment = nextAssignment {
-                            NavigationLink {
-                                AssignmentDetailView(assignmentID: assignment.id)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    HStack {
-                                        Text(store.course(for: assignment.courseID)?.name ?? "Module")
-                                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(MetisStyle.blue)
-                                        Spacer()
-                                        PriorityBadge(priority: assignment.priority)
+                        if !upcomingDeadlines.isEmpty {
+                            ForEach(upcomingDeadlines.prefix(3)) { item in
+                                NavigationLink {
+                                    switch item {
+                                    case .assignment(let assignment):
+                                        AssignmentDetailView(assignmentID: assignment.id)
+                                    case .exam(let exam):
+                                        ExamEditorView(exam: exam)
                                     }
-                                    Text(assignment.title).font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                                    HStack {
-                                        Label(assignment.dueDate.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
-                                        Spacer()
-                                        Text(assignment.estimatedMinutes.formattedMinutes)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        HStack {
+                                            Text(store.course(for: item.courseID)?.name ?? "Module")
+                                                .font(.system(size: 12, weight: .semibold)).foregroundStyle(MetisStyle.blue)
+                                            Spacer()
+                                            if let priority = item.priority {
+                                                PriorityBadge(priority: priority)
+                                            } else {
+                                                Label("Exam", systemImage: "text.book.closed.fill")
+                                                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(MetisStyle.red)
+                                            }
+                                        }
+                                        Text(item.title).font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                                        HStack {
+                                            Label(item.deadline.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
+                                                .lineLimit(1).minimumScaleFactor(0.85)
+                                            Spacer(minLength: 6)
+                                            Text(item.durationMinutes.formattedMinutes).lineLimit(1)
+                                        }
+                                        .font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
                                     }
-                                    .font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(MetisStyle.border, lineWidth: 1))
                                 }
-                                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 20).stroke(MetisStyle.border, lineWidth: 1))
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         } else {
                             HStack(spacing: 12) {
                                 Image(systemName: "checkmark.seal").font(.system(size: 23)).foregroundStyle(MetisStyle.green)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text("Nothing due yet").font(.system(size: 15, weight: .semibold)).foregroundStyle(MetisStyle.ink)
-                                    Text("Add an assignment whenever you’re ready.").font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
+                                    Text("Add an assignment or exam whenever you’re ready.").font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
                                 }
                             }
                             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -242,7 +319,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("Version", value: "Metis 0.3.10")
+                    LabeledContent("Version", value: "Metis 0.3.11")
                 }
             }
             .navigationTitle("Settings")

@@ -299,6 +299,7 @@ struct PlanView: View {
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text(exam.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
                                     .font(.system(size: 10, weight: .semibold)).foregroundStyle(MetisStyle.blue)
+                                    .lineLimit(1).minimumScaleFactor(0.75)
                                 Text(exam.durationMinutes.formattedMinutes).font(.system(size: 9)).foregroundStyle(MetisStyle.muted)
                             }
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(MetisStyle.muted)
@@ -458,9 +459,11 @@ private struct PlanAgendaRow: View {
                 if case .exam = entry.content {
                     Text(entry.startAt.formatted(.dateTime.hour().minute()))
                         .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(MetisStyle.red)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 } else {
                     Text(entry.startAt.formatted(.dateTime.hour().minute()))
                         .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 if case .commitment(let item) = entry.content {
                     Text(item.durationMinutes.formattedMinutes)
@@ -475,7 +478,7 @@ private struct PlanAgendaRow: View {
                     Text("DUE").font(.system(size: 8, weight: .bold)).foregroundStyle(MetisStyle.red)
                 }
             }
-            .foregroundStyle(MetisStyle.muted).frame(width: 45, alignment: .leading)
+            .foregroundStyle(MetisStyle.muted).frame(width: 58, alignment: .leading)
             Rectangle().fill(MetisStyle.border).frame(width: 2)
             content
             Spacer(minLength: 2)
