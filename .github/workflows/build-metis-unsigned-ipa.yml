@@ -28,7 +28,7 @@ jobs:
         run: brew install xcodegen
 
       - name: Generate Xcode project
-        run: xcodegen generate --spec SideloadBuild/project.yml --project SideloadBuild/Metis.xcodeproj
+        run: xcodegen generate --spec SideloadBuild/project.yml
 
       - name: Build unsigned iPhone and iPad app
         run: >-
