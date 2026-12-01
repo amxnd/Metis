@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 
 enum MetisStyle {
     static let ink = Color.primary
@@ -39,6 +40,8 @@ extension Color {
 }
 
 struct MetisRootView: View {
+    @EnvironmentObject private var store: MetisStore
+
     var body: some View {
         TabView {
             TodayView()
@@ -51,6 +54,9 @@ struct MetisRootView: View {
                 .tabItem { Label("Study", systemImage: "timer") }
         }
         .tint(MetisStyle.blue)
+        .task {
+            store.refreshLocalNotificationsIfAuthorized()
+        }
     }
 }
 
@@ -271,7 +277,12 @@ private struct SettingsView: View {
     @AppStorage("metis.darkMode") private var darkMode = false
     @EnvironmentObject private var store: MetisStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingGradeScaleEditor = false
+    @State private var notificationAuthorizationStatus: UNAuthorizationStatus = .notDetermined
+    @State private var notificationAlertsEnabled = true
+    @State private var isRequestingNotifications = false
+    @State private var testNotificationMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -282,6 +293,52 @@ private struct SettingsView: View {
                     }
                     Text("Choose the look that feels comfortable for studying.")
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
+                }
+                Section("Notifications") {
+                    Label(notificationStatusTitle, systemImage: notificationStatusSymbol)
+                        .font(.subheadline.weight(.medium))
+                    Text(notificationStatusMessage)
+                        .font(.footnote).foregroundStyle(MetisStyle.muted)
+
+                    switch notificationAuthorizationStatus {
+                    case .denied:
+                        Button {
+                            openSystemNotificationSettings()
+                        } label: {
+                            Label("Open iOS Settings", systemImage: "gearshape")
+                        }
+                    case .notDetermined:
+                        Button {
+                            requestNotificationPermission()
+                        } label: {
+                            Label(isRequestingNotifications ? "Requesting…" : "Enable notifications", systemImage: "bell.badge")
+                        }
+                        .disabled(isRequestingNotifications)
+                    case .authorized, .provisional, .ephemeral:
+                        Button {
+                            store.refreshLocalNotifications()
+                            sendTestNotification()
+                        } label: {
+                            Label("Send test notification", systemImage: "bell.badge")
+                        }
+                        if !notificationAlertsEnabled {
+                            Button {
+                                openSystemNotificationSettings()
+                            } label: {
+                                Label("Turn on notification alerts", systemImage: "gearshape")
+                            }
+                        }
+                    @unknown default:
+                        Button {
+                            openSystemNotificationSettings()
+                        } label: {
+                            Label("Check iOS Settings", systemImage: "gearshape")
+                        }
+                    }
+                    if let testNotificationMessage {
+                        Text(testNotificationMessage)
+                            .font(.footnote).foregroundStyle(MetisStyle.muted)
+                    }
                 }
                 Section("Grading") {
                     Button { showingGradeScaleEditor = true } label: {
@@ -295,7 +352,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("Version", value: "Metis 0.3.12")
+                    LabeledContent("Version", value: "Metis 0.3.13")
                 }
             }
             .navigationTitle("Settings")
@@ -310,7 +367,105 @@ private struct SettingsView: View {
                 GradeScaleEditorView(scale: store.gradeScale)
             }
         }
+        .onAppear { refreshNotificationStatus() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                refreshNotificationStatus()
+                store.refreshLocalNotificationsIfAuthorized()
+            }
+        }
         .preferredColorScheme(darkMode ? .dark : .light)
+    }
+
+    private var notificationStatusTitle: String {
+        if hasNotificationAccess && !notificationAlertsEnabled {
+            return "Notification alerts are off"
+        }
+        switch notificationAuthorizationStatus {
+        case .authorized, .provisional, .ephemeral: "Notifications are enabled"
+        case .denied: "Notifications are turned off"
+        case .notDetermined: "Notifications are not enabled yet"
+        @unknown default: "Notification status unavailable"
+        }
+    }
+
+    private var notificationStatusSymbol: String {
+        if hasNotificationAccess && !notificationAlertsEnabled {
+            return "bell.slash.fill"
+        }
+        switch notificationAuthorizationStatus {
+        case .authorized, .provisional, .ephemeral: "bell.badge.fill"
+        case .denied: "bell.slash.fill"
+        case .notDetermined: "bell"
+        @unknown default: "bell"
+        }
+    }
+
+    private var notificationStatusMessage: String {
+        if hasNotificationAccess && !notificationAlertsEnabled {
+            return "Metis has permission, but iOS has alerts turned off. Enable alerts and banners in iOS Settings."
+        }
+        switch notificationAuthorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            "Metis can send deadline and study-session reminders. Send a test to check delivery."
+        case .denied:
+            "iOS blocked reminders for Metis. Turn on Allow Notifications in system Settings."
+        case .notDetermined:
+            "Allow notifications so Metis can remind you about deadlines and planned study sessions."
+        @unknown default:
+            "Check notification access in iOS Settings."
+        }
+    }
+
+    private var hasNotificationAccess: Bool {
+        notificationAuthorizationStatus == .authorized
+            || notificationAuthorizationStatus == .provisional
+            || notificationAuthorizationStatus == .ephemeral
+    }
+
+    private func refreshNotificationStatus() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            DispatchQueue.main.async {
+                notificationAuthorizationStatus = settings.authorizationStatus
+                notificationAlertsEnabled = settings.alertSetting == .enabled
+            }
+        }
+    }
+
+    private func requestNotificationPermission() {
+        isRequestingNotifications = true
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+            DispatchQueue.main.async {
+                isRequestingNotifications = false
+                refreshNotificationStatus()
+                store.refreshLocalNotificationsIfAuthorized()
+            }
+        }
+    }
+
+    private func openSystemNotificationSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
+
+    private func sendTestNotification() {
+        let content = UNMutableNotificationContent()
+        content.title = "Metis notification test"
+        content.body = "Local notifications are reaching this device."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: "metis.test.\(UUID().uuidString)",
+            content: content,
+            trigger: trigger
+        )
+        UNUserNotificationCenter.current().add(request) { error in
+            DispatchQueue.main.async {
+                testNotificationMessage = error.map {
+                    "Could not schedule the test: \($0.localizedDescription)"
+                } ?? "Test notification queued. It should arrive in about 3 seconds."
+            }
+        }
     }
 }
 

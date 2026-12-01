@@ -4,7 +4,7 @@ Metis is an offline student planner built as a Swift Playgrounds app project for
 
 ## Open in Swift Playgrounds
 
-1. Move `Metis-0.3.12-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
+1. Move `Metis-0.3.13-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
 2. Open the ZIP in Files, then open the extracted `Metis.swiftpm` project in Swift Playgrounds.
 3. Run it on iPad, or install/run it on a connected iPhone.
 
@@ -13,6 +13,7 @@ Metis stores its planner data on the device. It does not use accounts, a server,
 ## What is in this version
 
 - Use Home for the next three open assignments and exams, ordered by deadline and assignment priority, alongside study totals and an average grade shown as a letter plus percentage.
+- Check notification permission in Settings and send a test alert. Metis also presents deadline and study reminders while the app is open.
 - Use Work to manage assignments, exams, and modules in one place. Empty sections have a centered quick-create prompt; each item is shown in its own card.
 - Add, rename, and delete modules. Deleting a module also deletes its assignments and exams.
 - Add assignments with due date and time, priority, status, estimated effort, subtasks, reminders, and an optional grade.

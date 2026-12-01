@@ -33,7 +33,9 @@ enum StudyReminderScheduler {
                     center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
                         if granted { center.add(request) }
                     }
-                } else if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
+                } else if settings.authorizationStatus == .authorized
+                    || settings.authorizationStatus == .provisional
+                    || settings.authorizationStatus == .ephemeral {
                     center.add(request)
                 }
             }
@@ -61,3 +63,4 @@ enum StudyReminderScheduler {
         return "\(minutes) minutes"
     }
 }
+

@@ -42,7 +42,9 @@ enum ReminderScheduler {
                     center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
                         if granted { addReminders() }
                     }
-                } else if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
+                } else if settings.authorizationStatus == .authorized
+                    || settings.authorizationStatus == .provisional
+                    || settings.authorizationStatus == .ephemeral {
                     addReminders()
                 }
             }
@@ -74,3 +76,4 @@ enum ReminderScheduler {
         }
     }
 }
+

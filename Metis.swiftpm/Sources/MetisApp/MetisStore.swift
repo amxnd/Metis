@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UserNotifications
 
 @MainActor
 final class MetisStore: ObservableObject {
@@ -56,6 +57,22 @@ final class MetisStore: ObservableObject {
     var totalStudySeconds: Int { studySessions.reduce(0) { $0 + $1.activeSeconds } }
 
     func course(for id: UUID) -> Course? { courses.first { $0.id == id } }
+
+    func refreshLocalNotifications() {
+        assignments.forEach { ReminderScheduler.schedule(for: $0) }
+        planBlocks.filter { $0.startAt > .now }
+            .forEach { StudyReminderScheduler.schedule(for: $0, preferences: plannerPreferences) }
+    }
+
+    func refreshLocalNotificationsIfAuthorized() {
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
+            let status = settings.authorizationStatus
+            guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+            Task { @MainActor [weak self] in
+                self?.refreshLocalNotifications()
+            }
+        }
+    }
 
     func addCourse(_ name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -235,3 +252,4 @@ final class MetisStore: ObservableObject {
         }
     }
 }
+
