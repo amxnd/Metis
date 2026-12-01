@@ -1,10 +1,10 @@
-# Metis 0.3.3
+# Metis
 
-Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. It helps students organize modules, assignments, exams, grades, and study time. This version improves the document markup editor, adds focus sessions up to eight hours, and removes study-routine selection from the timer.
+Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. It helps students organize modules, assignments, exams, grades, and study time. Selected documents open directly in the markup editor, focus sessions run up to eight hours, and the timer no longer offers study routines.
 
 ## Open in Swift Playgrounds
 
-1. Move `Metis-0.3.3-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
+1. Move `Metis-0.3.4-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
 2. Open the ZIP in Files, then open the extracted `Metis.swiftpm` project in Swift Playgrounds.
 3. Run it on iPad, or install/run it on a connected iPhone.
 

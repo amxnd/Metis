@@ -18,6 +18,13 @@ private enum ImageExportFormat: String, CaseIterable, Identifiable {
     var fileExtension: String { self == .jpeg ? "jpg" : "png" }
 }
 
+private struct MarkupPresentation: Identifiable {
+    let id = UUID()
+    let pages: [UIImage]
+    let sourceName: String
+    let outputAsPDF: Bool
+}
+
 struct DocumentToolsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var sourceKind: DocumentSourceKind?
@@ -27,10 +34,7 @@ struct DocumentToolsView: View {
     @State private var imageFormat: ImageExportFormat = .jpeg
     @State private var showingFileImporter = false
     @State private var selectedPhoto: PhotosPickerItem?
-    @State private var showingMarkup = false
-    @State private var markupPages: [UIImage] = []
-    @State private var markupIsPDF = false
-    @State private var markupName = "Document"
+    @State private var markupPresentation: MarkupPresentation?
     @State private var pendingMarkupExport: [URL]?
     @State private var exportedFiles: [URL] = []
     @State private var showingShareSheet = false
@@ -88,9 +92,9 @@ struct DocumentToolsView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingMarkup, onDismiss: presentPendingMarkupExport) {
+        .sheet(item: $markupPresentation, onDismiss: presentPendingMarkupExport) { presentation in
             NavigationStack {
-                MarkupEditorView(pages: markupPages, sourceName: markupName, outputAsPDF: markupIsPDF) { files in
+                MarkupEditorView(pages: presentation.pages, sourceName: presentation.sourceName, outputAsPDF: presentation.outputAsPDF) { files in
                     pendingMarkupExport = files
                 }
             }
@@ -296,18 +300,21 @@ struct DocumentToolsView: View {
 
     private func openMarkup() {
         do {
+            let pages: [UIImage]
             if sourceKind == .pdf {
-                markupPages = try renderedPDFPages()
+                pages = try renderedPDFPages()
             } else {
-                markupPages = images
+                pages = images
             }
-            guard !markupPages.isEmpty else {
+            guard !pages.isEmpty else {
                 showError("This file does not contain any pages to mark up.")
                 return
             }
-            markupIsPDF = sourceKind == .pdf
-            markupName = sourceName
-            showingMarkup = true
+            markupPresentation = MarkupPresentation(
+                pages: pages,
+                sourceName: sourceName,
+                outputAsPDF: sourceKind == .pdf
+            )
         } catch {
             showError(error.localizedDescription)
         }
