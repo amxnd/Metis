@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           APP_PATH="$RUNNER_TEMP/MetisDerivedData/Build/Products/Release-iphoneos/Metis.app"
-          IPA_PATH="$RUNNER_TEMP/Metis-0.3.7-unsigned.ipa"
+          IPA_PATH="$RUNNER_TEMP/Metis-0.3.8-unsigned.ipa"
           test -d "$APP_PATH"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")" = "com.metis.studentplanner"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_PATH/Info.plist")" = "Metis"
@@ -58,8 +58,8 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Metis-0.3.7-unsigned-IPA
-          path: ${{ runner.temp }}/Metis-0.3.7-unsigned.ipa
+          name: Metis-0.3.8-unsigned-IPA
+          path: ${{ runner.temp }}/Metis-0.3.8-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
 
