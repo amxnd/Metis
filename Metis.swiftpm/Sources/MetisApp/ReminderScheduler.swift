@@ -63,8 +63,8 @@ enum ReminderScheduler {
 
     private static func reminderText(minutes: Int, title: String) -> String {
         switch minutes {
-        case 0: "\(title) is due now."
-        case 1..<60: "\(title) is due in \(minutes) minutes."
+        case 0: return "\(title) is due now."
+        case 1..<60: return "\(title) is due in \(minutes) minutes."
         case 60..<1440:
             let hours = minutes / 60
             return "\(title) is due in \(hours) \(hours == 1 ? "hour" : "hours")."
