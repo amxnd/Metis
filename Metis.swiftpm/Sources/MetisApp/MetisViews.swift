@@ -242,8 +242,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("App", value: "Metis")
-                    LabeledContent("Build version", value: "36")
+                    LabeledContent("Version", value: "Metis 0.3.7")
                 }
             }
             .navigationTitle("Settings")
