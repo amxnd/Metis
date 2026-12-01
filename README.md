@@ -1,10 +1,10 @@
-# Metis 0.2.1
+# Metis 0.2.2
 
-Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. Version 0.2.1 fixes the weekly planner build errors and keeps the editable study plan that fits assignment work around a student's routine and preferred outing time.
+Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. Version 0.2.2 adds assignment due dates to the Plan agenda, labels study suggestions with `[Study]`, and removes reserved outing blocks.
 
 ## Open in Swift Playgrounds
 
-1. Move `Metis-0.2.1-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
+1. Move `Metis-0.2.2-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
 2. Open the ZIP in Files, then open the extracted `Metis.swiftpm` project in Swift Playgrounds.
 3. Run it on the iPad or install/run it on a connected iPhone.
 
@@ -28,9 +28,9 @@ Metis copies timed events for the selected week into its local data. Editing or 
 - Enter grades as percentages, fractions, or letter grades; each module has an editable default scale.
 - Add checklist subtasks with notes, and configure local deadline notifications.
 - Use the Study tab for a configurable focus timer. Only active timer time is logged.
-- Use the Plan tab to add repeating classes and commitments, import one week's timed Apple Calendar events, and browse a week as a day-by-day agenda.
+- Use the Plan tab to add repeating classes and commitments, import one week's timed Apple Calendar events, and browse assignment deadlines and study suggestions in a day-by-day agenda.
 - Generate an editable on-device plan that prioritizes upcoming assignments, estimated effort, daily study limits, routine conflicts, preferred study hours, and the Study tab's configured breaks. Work due the following week receives a lighter first step.
-- Tell Metis which days and times to leave room for outings. Generated sessions can be kept, edited/rescheduled, passed on, or marked complete.
+- Study sessions are clearly labeled `[Study]` and can be kept, edited/rescheduled, passed on, or marked complete. Assignment due items open their assignment details.
 - Switch between light and dark appearance in Settings.
 - Assignment, routine, and generated plan data stay on device in the app's local data file.
 

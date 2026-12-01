@@ -48,6 +48,9 @@ struct PlanView: View {
                 entries.append(PlanAgendaEntry(commitment: commitment, startAt: start))
             }
         }
+        for assignment in store.assignments where calendar.isDate(assignment.dueDate, inSameDayAs: selectedDay) {
+            entries.append(PlanAgendaEntry(assignment: assignment))
+        }
         entries.append(contentsOf: thisWeeksBlocks
             .filter { calendar.isDate($0.startAt, inSameDayAs: selectedDay) }
             .map { PlanAgendaEntry(block: $0) })
@@ -71,21 +74,16 @@ struct PlanView: View {
                             .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                     }
                     agenda
-                    outingPreferencesCard
                 }
                 .padding(17)
             }
             .background(MetisStyle.canvas.ignoresSafeArea())
             .navigationTitle("Plan")
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { activeSheet = .newCommitment(calendar.component(.weekday, from: selectedDay)) } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("Add class or commitment")
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Import Calendar events", systemImage: "calendar.badge.plus", action: importCalendar)
-                        Button("Study and outing preferences", systemImage: "slider.horizontal.3") { activeSheet = .preferences }
+                        Button("Study preferences", systemImage: "slider.horizontal.3") { activeSheet = .preferences }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -96,7 +94,7 @@ struct PlanView: View {
                 Button("Generate a new plan", role: .destructive, action: generatePlan)
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("Your current study and outing blocks for this week will be replaced. Classes and commitments will stay.")
+                Text("Your current study suggestions for this week will be replaced. Classes, commitments, and assignment due dates will stay.")
             }
             .alert("Plan", isPresented: $showingMessage) {
                 Button("OK", role: .cancel) { }
@@ -130,7 +128,7 @@ struct PlanView: View {
                 Text("A week that fits your life")
                     .font(.system(size: 20, weight: .semibold, design: .rounded)).foregroundStyle(.white)
             }
-            Text("Metis fits assignment sessions around your classes and commitments, and saves room for the things you enjoy.")
+            Text("Metis fits assignment sessions around your classes and commitments. Adjust suggestions yourself when plans change.")
                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.84))
             Text("Built on your device. Edit, keep, or pass on every suggestion.")
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.75))
@@ -172,8 +170,13 @@ struct PlanView: View {
                         let minutes = thisWeeksBlocks.filter {
                             calendar.isDate($0.startAt, inSameDayAs: day) && $0.kind == .study && $0.status != .declined
                         }.reduce(0) { $0 + $1.durationMinutes }
-                        Text(compactMinutes(minutes))
-                            .font(.system(size: 9, weight: .medium)).lineLimit(1)
+                        HStack(spacing: 3) {
+                            Text(compactMinutes(minutes))
+                            if store.assignments.contains(where: { calendar.isDate($0.dueDate, inSameDayAs: day) }) {
+                                Image(systemName: "doc.text.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(selected ? .white : MetisStyle.red)
+                            }
+                        }
+                        .font(.system(size: 9, weight: .medium)).lineLimit(1)
                     }
                     .foregroundStyle(selected ? .white : MetisStyle.muted)
                     .frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -227,7 +230,7 @@ struct PlanView: View {
                 Button { activeSheet = .preferences } label: {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .semibold))
                 }
-                .accessibilityLabel("Edit study and outing preferences")
+                .accessibilityLabel("Edit study preferences")
             }
 
             if agendaEntries.isEmpty {
@@ -261,38 +264,6 @@ struct PlanView: View {
         }
     }
 
-    private var outingPreferencesCard: some View {
-        Button { activeSheet = .preferences } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "figure.socialdance").font(.system(size: 19)).foregroundStyle(MetisStyle.blue)
-                    .frame(width: 38, height: 38).background(MetisStyle.canvas, in: Circle())
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Make room for going out")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                    Text(outingSummary)
-                        .font(.system(size: 11)).foregroundStyle(MetisStyle.muted)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(MetisStyle.muted)
-            }
-            .padding(13).background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var outingSummary: String {
-        let prefs = store.plannerPreferences
-        guard prefs.outingsEnabled else { return "Outing time is turned off" }
-        let dayNames = prefs.outingWeekdays.sorted().map { weekdayName($0) }
-        return dayNames.isEmpty ? "Choose when you'd like some free time" : "\(dayNames.joined(separator: ", ")) · \(prefs.outingDurationMinutes / 60) hr reserved"
-    }
-
-    private func weekdayName(_ weekday: Int) -> String {
-        let symbols = calendar.shortWeekdaySymbols
-        guard (1...7).contains(weekday) else { return "Day" }
-        return symbols[weekday - 1]
-    }
-
     private func compactMinutes(_ minutes: Int) -> String {
         guard minutes > 0 else { return "·" }
         guard minutes >= 60 else { return "\(minutes)m" }
@@ -320,7 +291,7 @@ struct PlanView: View {
         )
         store.replacePlanBlocks(in: weekCursor, with: result.blocks)
         let studyCount = result.blocks.filter { $0.kind == .study }.count
-        var message = "Created \(studyCount) study suggestion\(studyCount == 1 ? "" : "s") and kept your outing time on this device."
+        var message = "Created \(studyCount) study suggestion\(studyCount == 1 ? "" : "s"). You can keep, move, or pass on each one."
         if result.unscheduledStudyMinutes > 0 {
             message += " \(result.unscheduledStudyMinutes) min of assignment effort did not fit; try adding more free time or extending your study hours."
         } else if result.scheduledStudyMinutes == 0 {
@@ -330,7 +301,7 @@ struct PlanView: View {
             }
             message = hasUpcomingWork
                 ? "No study sessions fit your current free time. Adjust your study window or daily limit, then refresh the suggestions."
-                : "No open assignments are due this week or next week. You can still add routine events and save room for outings."
+                : "No open assignments are due this week or next week. Add upcoming deadlines or adjust your routine when you're ready."
         }
         plannerMessage = message
         showingMessage = true
@@ -387,6 +358,7 @@ private enum PlanSheet: Identifiable {
 private struct PlanAgendaEntry: Identifiable {
     enum Content {
         case commitment(ScheduleCommitment)
+        case assignment(Assignment)
         case block(PlanBlock)
     }
 
@@ -404,6 +376,12 @@ private struct PlanAgendaEntry: Identifiable {
         id = "block-\(block.id)"
         startAt = block.startAt
         content = .block(block)
+    }
+
+    init(assignment: Assignment) {
+        id = "assignment-\(assignment.id)"
+        startAt = assignment.dueDate
+        content = .assignment(assignment)
     }
 }
 
@@ -427,6 +405,8 @@ private struct PlanAgendaRow: View {
                 } else if case .block(let block) = entry.content {
                     Text(block.durationMinutes.formattedMinutes)
                         .font(.system(size: 9)).foregroundStyle(MetisStyle.muted)
+                } else if case .assignment = entry.content {
+                    Text("DUE").font(.system(size: 8, weight: .bold)).foregroundStyle(MetisStyle.red)
                 }
             }
             .foregroundStyle(MetisStyle.muted).frame(width: 45, alignment: .leading)
@@ -450,18 +430,25 @@ private struct PlanAgendaRow: View {
                 }
                 .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
             }
+        case .assignment(let assignment):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(assignment.title)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                Text("Assignment due · \(store.course(for: assignment.courseID)?.name ?? "Module")")
+                    .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.blue)
+                Text("\(assignment.status.rawValue) · \(assignment.priority.rawValue) priority")
+                    .font(.system(size: 10)).foregroundStyle(MetisStyle.muted)
+            }
         case .block(let block):
             VStack(alignment: .leading, spacing: 3) {
-                Text(block.kind == .outing ? "Flexible outing time" : block.title)
+                Text("[Study] \(block.title)")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(block.status == .declined ? MetisStyle.muted : MetisStyle.ink)
                     .strikethrough(block.status == .declined)
-                if block.kind == .study, let assignmentID = block.assignmentID,
+                if let assignmentID = block.assignmentID,
                    let assignment = store.assignments.first(where: { $0.id == assignmentID }) {
                     Text(store.course(for: assignment.courseID)?.name ?? "Assignment")
                         .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
-                } else if block.kind == .outing {
-                    Text("Saved for your plans").font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
                 } else {
                     Text(statusLabel(block.status)).font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
                 }
@@ -479,34 +466,35 @@ private struct PlanAgendaRow: View {
                 Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(MetisStyle.muted).frame(width: 28, height: 32)
             }
             .accessibilityLabel("Edit or remove \(item.title)")
-        case .block(let block):
-            if block.kind == .outing {
-                Menu {
-                    Button("Edit outing time", systemImage: "pencil") { onEditBlock(block) }
-                    Button("Remove this outing", systemImage: "trash", role: .destructive) { onDeleteBlock(block) }
-                } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(MetisStyle.muted).frame(width: 28, height: 32)
-                }
-            } else {
-                Menu {
-                    if block.status == .suggested {
-                        Button("Keep this session", systemImage: "checkmark") { changeStatus(block, to: .accepted) }
-                    }
-                    if block.status == .accepted {
-                        Button("Mark completed", systemImage: "checkmark.circle") { changeStatus(block, to: .completed) }
-                    }
-                    if block.status == .completed || block.status == .declined {
-                        Button("Restore suggestion", systemImage: "arrow.uturn.backward") { changeStatus(block, to: .suggested) }
-                    }
-                    Button("Edit or reschedule", systemImage: "pencil") { onEditBlock(block) }
-                    if block.status != .declined {
-                        Button("Pass on this session", systemImage: "xmark", role: .destructive) { changeStatus(block, to: .declined) }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(MetisStyle.muted).frame(width: 28, height: 32)
-                }
-                .accessibilityLabel("Edit study suggestion")
+        case .assignment(let assignment):
+            NavigationLink {
+                AssignmentDetailView(assignmentID: assignment.id)
+            } label: {
+                Image(systemName: "arrow.up.right.circle")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(MetisStyle.blue)
+                    .frame(width: 28, height: 32)
             }
+            .accessibilityLabel("Open assignment details")
+        case .block(let block):
+            Menu {
+                if block.status == .suggested {
+                    Button("Keep this session", systemImage: "checkmark") { changeStatus(block, to: .accepted) }
+                }
+                if block.status == .accepted {
+                    Button("Mark completed", systemImage: "checkmark.circle") { changeStatus(block, to: .completed) }
+                }
+                if block.status == .completed || block.status == .declined {
+                    Button("Restore suggestion", systemImage: "arrow.uturn.backward") { changeStatus(block, to: .suggested) }
+                }
+                Button("Edit or reschedule", systemImage: "pencil") { onEditBlock(block) }
+                if block.status != .declined {
+                    Button("Pass on this session", systemImage: "xmark", role: .destructive) { changeStatus(block, to: .declined) }
+                }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(MetisStyle.muted).frame(width: 28, height: 32)
+            }
+            .accessibilityLabel("Edit study suggestion")
         }
     }
 
@@ -656,21 +644,19 @@ private struct PlanBlockEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(block.kind == .outing ? "Outing time" : "Study session") {
-                    TextField(block.kind == .outing ? "Title" : "Assignment", text: $title)
+                Section("Study session") {
+                    TextField("Assignment", text: $title)
                     DatePicker("Starts", selection: $startAt, displayedComponents: [.date, .hourAndMinute])
                     Stepper(value: $durationMinutes, in: 15...360, step: 15) {
                         HStack { Text("Length"); Spacer(); Text(durationMinutes.formattedMinutes).foregroundStyle(MetisStyle.muted) }
                     }
                 }
-                if block.kind == .study {
-                    Section {
-                        Text("Keeping this suggestion does not add study time by itself. The Study timer records active time.")
-                            .font(.footnote).foregroundStyle(MetisStyle.muted)
-                    }
+                Section {
+                    Text("Keeping this suggestion does not add study time by itself. The Study timer records active time.")
+                        .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section {
-                    Button(block.kind == .outing ? "Remove this outing" : "Remove this session", role: .destructive) {
+                    Button("Remove this session", role: .destructive) {
                         onDelete()
                         dismiss()
                     }
@@ -702,14 +688,12 @@ private struct PlannerPreferencesView: View {
     @State private var preferences: PlannerPreferences
     @State private var earliest: Date
     @State private var latest: Date
-    @State private var outingTime: Date
     let onSave: (PlannerPreferences) -> Void
 
     init(preferences: PlannerPreferences, onSave: @escaping (PlannerPreferences) -> Void) {
         _preferences = State(initialValue: preferences)
         _earliest = State(initialValue: Self.date(forMinute: preferences.earliestStudyMinute))
         _latest = State(initialValue: Self.date(forMinute: preferences.latestStudyMinute))
-        _outingTime = State(initialValue: Self.date(forMinute: preferences.outingStartMinute))
         self.onSave = onSave
     }
 
@@ -731,19 +715,6 @@ private struct PlannerPreferencesView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
 
-                Section("Make room for going out") {
-                    Toggle("Suggest flexible outing time", isOn: $preferences.outingsEnabled)
-                    if preferences.outingsEnabled {
-                        Text("Which days would you like to leave open for going out?")
-                            .font(.footnote).foregroundStyle(MetisStyle.muted)
-                        weekdayChoices
-                        DatePicker("Start around", selection: $outingTime, displayedComponents: .hourAndMinute)
-                        Stepper(value: $preferences.outingDurationMinutes, in: 30...360, step: 30) {
-                            HStack { Text("Time to leave open"); Spacer(); Text(preferences.outingDurationMinutes.formattedMinutes).foregroundStyle(MetisStyle.muted) }
-                        }
-                    }
-                }
-
                 if minute(from: latest) <= minute(from: earliest) {
                     Section {
                         Label("Choose a finish time later than your study start.", systemImage: "exclamationmark.circle")
@@ -759,35 +730,11 @@ private struct PlannerPreferencesView: View {
                     Button("Save") {
                         preferences.earliestStudyMinute = minute(from: earliest)
                         preferences.latestStudyMinute = minute(from: latest)
-                        preferences.outingStartMinute = minute(from: outingTime)
                         onSave(preferences)
                         dismiss()
                     }
                     .disabled(minute(from: latest) <= minute(from: earliest))
                 }
-            }
-        }
-    }
-
-    private var weekdayChoices: some View {
-        let symbols = Calendar.current.shortWeekdaySymbols
-        return HStack(spacing: 7) {
-            ForEach(1...7, id: \.self) { day in
-                let selected = preferences.outingWeekdays.contains(day)
-                Button {
-                    if selected { preferences.outingWeekdays.removeAll { $0 == day } }
-                    else { preferences.outingWeekdays.append(day) }
-                } label: {
-                    Text(symbols[day - 1].uppercased())
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(selected ? .white : MetisStyle.muted)
-                        .frame(maxWidth: .infinity).padding(.vertical, 9)
-                        .background(selected ? MetisStyle.navy : MetisStyle.card, in: Capsule())
-                        .overlay(Capsule().stroke(selected ? MetisStyle.navy : MetisStyle.border, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(Calendar.current.weekdaySymbols[day - 1]) outing time")
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }

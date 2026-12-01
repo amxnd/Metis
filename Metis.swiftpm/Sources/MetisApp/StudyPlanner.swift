@@ -42,31 +42,6 @@ enum StudyPlanner {
             }
         }
 
-        if preferences.outingsEnabled {
-            for (index, day) in days.enumerated() where preferences.outingWeekdays.contains(calendar.component(.weekday, from: day)) {
-                let duration = max(30, preferences.outingDurationMinutes)
-                guard let preferredStart = date(on: day, minuteOfDay: preferences.outingStartMinute, calendar: calendar) else { continue }
-                let dayEnd = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day))?.addingTimeInterval(-60) ?? preferredStart.addingTimeInterval(6 * 60 * 60)
-                let start = freeSlot(
-                    from: preferredStart,
-                    until: dayEnd,
-                    minutes: duration,
-                    busy: busyByDay[index],
-                    dueDate: .distantFuture,
-                    calendar: calendar
-                )
-                guard let start, start >= now else { continue }
-                blocks.append(PlanBlock(
-                    title: "Flexible outing time",
-                    kind: .outing,
-                    startAt: start,
-                    durationMinutes: duration,
-                    status: .accepted
-                ))
-                busyByDay[index].append(DateInterval(start: start, end: start.addingTimeInterval(TimeInterval(duration) * 60)))
-            }
-        }
-
         let weekEnd = calendar.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart.addingTimeInterval(7 * 24 * 60 * 60)
         let openAssignments = assignments.filter { $0.status == .notStarted || $0.status == .inProgress }
             .filter { $0.dueDate <= weekEnd.addingTimeInterval(7 * 24 * 60 * 60) }

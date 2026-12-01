@@ -23,8 +23,12 @@ final class MetisStore: ObservableObject {
             assignments = saved.assignments.sorted { $0.dueDate < $1.dueDate }
             studySessions = saved.studySessions
             scheduleCommitments = saved.scheduleCommitments
-            planBlocks = saved.planBlocks
+            // Hide and remove reserved outing blocks left by older planner versions.
+            planBlocks = saved.planBlocks.filter { $0.kind == .study }
             plannerPreferences = saved.plannerPreferences
+            if planBlocks.count != saved.planBlocks.count {
+                save()
+            }
         } catch {
             courses = []
             assignments = []
