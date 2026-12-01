@@ -5,6 +5,7 @@ import SwiftUI
 final class MetisStore: ObservableObject {
     @Published private(set) var courses: [Course] = []
     @Published private(set) var assignments: [Assignment] = []
+    @Published private(set) var studySessions: [StudySession] = []
 
     private let fileURL: URL
 
@@ -17,11 +18,15 @@ final class MetisStore: ObservableObject {
             let saved = try JSONDecoder().decode(MetisData.self, from: data)
             courses = saved.courses
             assignments = saved.assignments.sorted { $0.dueDate < $1.dueDate }
+            studySessions = saved.studySessions
         } catch {
             courses = []
             assignments = []
+            studySessions = []
         }
     }
+
+    var totalStudySeconds: Int { studySessions.reduce(0) { $0 + $1.activeSeconds } }
 
     func course(for id: UUID) -> Course? { courses.first { $0.id == id } }
 
@@ -40,6 +45,7 @@ final class MetisStore: ObservableObject {
     }
 
     func deleteCourse(_ course: Course) {
+        assignments.filter { $0.courseID == course.id }.forEach { ReminderScheduler.cancel(for: $0.id) }
         courses.removeAll { $0.id == course.id }
         assignments.removeAll { $0.courseID == course.id }
         save()
@@ -59,10 +65,18 @@ final class MetisStore: ObservableObject {
         }
         assignments.sort { $0.dueDate < $1.dueDate }
         save()
+        ReminderScheduler.schedule(for: assignment)
     }
 
     func deleteAssignment(_ assignment: Assignment) {
+        ReminderScheduler.cancel(for: assignment.id)
         assignments.removeAll { $0.id == assignment.id }
+        save()
+    }
+
+    func recordStudySession(seconds: Int, assignmentID: UUID?) {
+        guard seconds > 0 else { return }
+        studySessions.append(StudySession(activeSeconds: seconds, assignmentID: assignmentID))
         save()
     }
 
@@ -76,7 +90,7 @@ final class MetisStore: ObservableObject {
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(MetisData(courses: courses, assignments: assignments))
+            let data = try encoder.encode(MetisData(courses: courses, assignments: assignments, studySessions: studySessions))
             try data.write(to: fileURL, options: [.atomic])
         } catch {
             // Keep the current session usable if local storage is temporarily unavailable.

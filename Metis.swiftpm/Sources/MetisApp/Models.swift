@@ -145,9 +145,45 @@ struct Assignment: Identifiable, Codable, Equatable {
     var status: AssignmentStatus = .notStarted
     var grade: GradeRecord?
     var checklist: [ChecklistItem] = []
+    var reminderOffsetsMinutes: [Int]? = [360, 60]
+    var customReminderDate: Date?
+
+    var effectiveReminderOffsetsMinutes: [Int] {
+        reminderOffsetsMinutes ?? [360, 60]
+    }
+}
+
+struct StudySession: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var completedAt: Date
+    var activeSeconds: Int
+    var assignmentID: UUID?
+
+    init(id: UUID = UUID(), completedAt: Date = .now, activeSeconds: Int, assignmentID: UUID? = nil) {
+        self.id = id
+        self.completedAt = completedAt
+        self.activeSeconds = activeSeconds
+        self.assignmentID = assignmentID
+    }
 }
 
 struct MetisData: Codable {
     var courses: [Course] = []
     var assignments: [Assignment] = []
+    var studySessions: [StudySession] = []
+
+    private enum CodingKeys: String, CodingKey { case courses, assignments, studySessions }
+
+    init(courses: [Course] = [], assignments: [Assignment] = [], studySessions: [StudySession] = []) {
+        self.courses = courses
+        self.assignments = assignments
+        self.studySessions = studySessions
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        courses = try values.decodeIfPresent([Course].self, forKey: .courses) ?? []
+        assignments = try values.decodeIfPresent([Assignment].self, forKey: .assignments) ?? []
+        studySessions = try values.decodeIfPresent([StudySession].self, forKey: .studySessions) ?? []
+    }
 }

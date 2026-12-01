@@ -6,8 +6,9 @@ enum MetisStyle {
     static let muted = Color.secondary
     static let canvas = Color(uiColor: .systemGroupedBackground)
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
-    static let navy = adaptive(light: "263F61", dark: "1D304A")
-    static let blue = adaptive(light: "5278A8", dark: "7E9DC5")
+    static let navy = adaptive(light: "263F61", dark: "334D6E")
+    static let blue = adaptive(light: "5278A8", dark: "B6D2F3")
+    static let heroBlue = adaptive(light: "5278A8", dark: "3F5D82")
     static let border = Color(uiColor: .separator)
     static let green = adaptive(light: "4E846D", dark: "83B69F")
     static let red = adaptive(light: "A6545B", dark: "D4888D")
@@ -46,8 +47,10 @@ struct MetisRootView: View {
                 .tabItem { Label("Assignments", systemImage: "checklist") }
             ModulesView()
                 .tabItem { Label("Modules", systemImage: "square.grid.2x2") }
+            StudyView()
+                .tabItem { Label("Study", systemImage: "timer") }
         }
-        .tint(MetisStyle.navy)
+        .tint(MetisStyle.blue)
     }
 }
 
@@ -65,7 +68,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("METIS 0.0.3").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(MetisStyle.blue)
+                            Text("METIS 0.0.4").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(MetisStyle.blue)
                             Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                                 .font(.system(size: 13, weight: .medium)).foregroundStyle(MetisStyle.muted)
                         }
@@ -79,14 +82,26 @@ struct TodayView: View {
                         .accessibilityLabel("Settings")
                     }
 
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Make room for\na little momentum.")
-                            .font(.system(size: 28, weight: .semibold, design: .rounded)).foregroundStyle(.white)
-                        Text("Your work, your pace. Start with one clear next step.")
-                            .font(.system(size: 14)).foregroundStyle(.white.opacity(0.8))
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 9) {
+                            Text("Make room for\na little momentum.")
+                                .font(.system(size: 25, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                            Text("Your work, your pace. Start with one clear next step.")
+                                .font(.system(size: 13)).foregroundStyle(.white.opacity(0.82))
+                        }
+                        Spacer(minLength: 0)
+                        VStack(spacing: 4) {
+                            Image(systemName: "clock.fill").font(.system(size: 12, weight: .semibold))
+                            Text(String(format: "%.1f", Double(store.totalStudySeconds) / 3600) + "h")
+                                .font(.system(size: 18, weight: .bold, design: .rounded)).monospacedDigit()
+                            Text("STUDIED").font(.system(size: 8, weight: .bold)).tracking(0.8)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 12)
+                        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     .padding(21).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(LinearGradient(colors: [MetisStyle.navy, MetisStyle.blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+                    .background(LinearGradient(colors: [MetisStyle.navy, MetisStyle.heroBlue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
 
                     HStack(spacing: 11) {
                         SummaryTile(title: "Open work", value: "\(store.assignments.filter { $0.status == .notStarted || $0.status == .inProgress }.count)", symbol: "circle.dashed")
@@ -181,7 +196,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("App", value: "Metis 0.0.3")
+                    LabeledContent("App", value: "Metis 0.0.4")
                 }
             }
             .navigationTitle("Settings")
@@ -538,6 +553,9 @@ struct AssignmentEditorView: View {
     @State private var status: AssignmentStatus
     @State private var gradeValue: String
     @State private var gradeFormat: GradeEntryFormat
+    @State private var reminderOffsets: Set<Int>
+    @State private var usesCustomReminder: Bool
+    @State private var customReminderDate: Date
     @State private var showGradeError = false
     @FocusState private var focusedField: EntryField?
 
@@ -547,15 +565,19 @@ struct AssignmentEditorView: View {
     }
 
     init(assignment: Assignment? = nil) {
+        let dueDate = assignment?.dueDate ?? Calendar.current.date(byAdding: .day, value: 3, to: .now) ?? .now
         original = assignment
         _title = State(initialValue: assignment?.title ?? "")
         _courseID = State(initialValue: assignment?.courseID ?? UUID())
-        _dueDate = State(initialValue: assignment?.dueDate ?? Calendar.current.date(byAdding: .day, value: 3, to: .now) ?? .now)
+        _dueDate = State(initialValue: dueDate)
         _priority = State(initialValue: assignment?.priority ?? .normal)
         _estimatedMinutes = State(initialValue: assignment?.estimatedMinutes ?? 60)
         _status = State(initialValue: assignment?.status ?? .notStarted)
         _gradeValue = State(initialValue: assignment?.grade?.enteredValue ?? "")
         _gradeFormat = State(initialValue: assignment?.grade?.format ?? .percentage)
+        _reminderOffsets = State(initialValue: Set(assignment?.effectiveReminderOffsetsMinutes ?? [360, 60]))
+        _usesCustomReminder = State(initialValue: assignment?.customReminderDate != nil)
+        _customReminderDate = State(initialValue: assignment?.customReminderDate ?? dueDate.addingTimeInterval(-3600))
     }
 
     var body: some View {
@@ -577,6 +599,24 @@ struct AssignmentEditorView: View {
                     }
                     Stepper(value: $estimatedMinutes, in: 10...1200, step: 10) {
                         HStack { Text("Estimated time"); Spacer(); Text(estimatedMinutes.formattedMinutes).foregroundStyle(MetisStyle.muted) }
+                    }
+                }
+                Section("Deadline reminders") {
+                    Text("Choose when Metis should remind you. iOS notification permission is required.")
+                        .font(.footnote).foregroundStyle(MetisStyle.muted)
+                    ForEach(ReminderLeadTime.options) { option in
+                        Toggle(option.title, isOn: reminderBinding(for: option.minutes))
+                    }
+                    Toggle("Custom date and time", isOn: $usesCustomReminder)
+                    if usesCustomReminder {
+                        DatePicker("Remind me at", selection: $customReminderDate, displayedComponents: [.date, .hourAndMinute])
+                        if customReminderDate <= .now {
+                            Text("Choose a reminder time in the future.")
+                                .font(.footnote).foregroundStyle(MetisStyle.red)
+                        } else if customReminderDate >= dueDate {
+                            Text("Choose a reminder time before the due date.")
+                                .font(.footnote).foregroundStyle(MetisStyle.red)
+                        }
                     }
                 }
                 Section("Grade") {
@@ -616,7 +656,7 @@ struct AssignmentEditorView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save)
-                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.courses.isEmpty)
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.courses.isEmpty || (usesCustomReminder && (customReminderDate <= .now || customReminderDate >= dueDate)))
                 }
             }
             .alert("Check the grade", isPresented: $showGradeError) { Button("OK", role: .cancel) { } }
@@ -642,13 +682,43 @@ struct AssignmentEditorView: View {
         assignment.estimatedMinutes = estimatedMinutes
         assignment.status = status
         assignment.grade = grade
+        assignment.reminderOffsetsMinutes = reminderOffsets.sorted(by: >)
+        assignment.customReminderDate = usesCustomReminder ? customReminderDate : nil
         store.saveAssignment(assignment)
         dismiss()
+    }
+
+    private func reminderBinding(for minutes: Int) -> Binding<Bool> {
+        Binding(
+            get: { reminderOffsets.contains(minutes) },
+            set: { enabled in
+                var updated = reminderOffsets
+                if enabled { updated.insert(minutes) } else { updated.remove(minutes) }
+                reminderOffsets = updated
+            }
+        )
     }
 
     private var selectedCourseScale: GradeScale {
         store.course(for: courseID)?.gradeScale ?? .standard
     }
+}
+
+private struct ReminderLeadTime: Identifiable {
+    let minutes: Int
+    let title: String
+    var id: Int { minutes }
+
+    static let options = [
+        ReminderLeadTime(minutes: 0, title: "At the due time"),
+        ReminderLeadTime(minutes: 15, title: "15 minutes before"),
+        ReminderLeadTime(minutes: 30, title: "30 minutes before"),
+        ReminderLeadTime(minutes: 60, title: "1 hour before"),
+        ReminderLeadTime(minutes: 360, title: "6 hours before"),
+        ReminderLeadTime(minutes: 1440, title: "1 day before"),
+        ReminderLeadTime(minutes: 2880, title: "2 days before"),
+        ReminderLeadTime(minutes: 10080, title: "1 week before")
+    ]
 }
 
 struct AssignmentDetailView: View {
