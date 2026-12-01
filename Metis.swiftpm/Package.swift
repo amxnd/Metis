@@ -12,12 +12,12 @@ let package = Package(
             targets: ["MetisApp"],
             bundleIdentifier: "com.metis.studentplanner",
             teamIdentifier: "",
-            displayVersion: "0.3.8",
-            bundleVersion: "38",
+            displayVersion: "0.3.9",
+            bundleVersion: "39",
             appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.blue),
             supportedDeviceFamilies: [.phone, .pad],
-            supportedInterfaceOrientations: [.portrait, .landscapeRight, .landscapeLeft],
+            supportedInterfaceOrientations: [.portrait, .portraitUpsideDown, .landscapeRight, .landscapeLeft],
             appCategory: .education
         )
     ],
