@@ -47,6 +47,8 @@ struct MetisRootView: View {
                 .tabItem { Label("Plan", systemImage: "calendar.badge.clock") }
             AssignmentsView()
                 .tabItem { Label("Assignments", systemImage: "checklist") }
+            ExamsView()
+                .tabItem { Label("Exams", systemImage: "text.book.closed") }
             ModulesView()
                 .tabItem { Label("Modules", systemImage: "square.grid.2x2") }
             StudyView()
@@ -70,7 +72,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("METIS 0.2.2").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(MetisStyle.blue)
+                            Text("METIS 0.3.0").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(MetisStyle.blue)
                             Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                                 .font(.system(size: 13, weight: .medium)).foregroundStyle(MetisStyle.muted)
                         }
@@ -198,7 +200,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("App", value: "Metis 0.2.2")
+                    LabeledContent("App", value: "Metis 0.3.0")
                 }
             }
             .navigationTitle("Settings")
@@ -311,6 +313,154 @@ struct AssignmentsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
+    }
+}
+
+struct ExamsView: View {
+    @EnvironmentObject private var store: MetisStore
+    @State private var showingEditor = false
+
+    private var orderedExams: [Exam] {
+        store.exams.sorted { $0.date < $1.date }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if orderedExams.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: store.courses.isEmpty ? "square.grid.2x2" : "text.book.closed")
+                            .font(.system(size: 34, weight: .light)).foregroundStyle(MetisStyle.blue)
+                        Text(store.courses.isEmpty ? "Add a module first" : "No exams yet")
+                            .font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                        Text(store.courses.isEmpty ? "Modules keep exams organized." : "Add an exam and Metis will target five hours of preparation in your study plan.")
+                            .font(.system(size: 13)).foregroundStyle(MetisStyle.muted).multilineTextAlignment(.center)
+                            .padding(.horizontal, 28)
+                        if store.courses.isEmpty {
+                            NavigationLink("Go to Modules") { ModulesView() }
+                        } else {
+                            Button("Add exam") { showingEditor = true }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(MetisStyle.canvas)
+                } else {
+                    List {
+                        Section {
+                            Text("Metis schedules up to five hours of preparation for each exam. Generate your weekly plan to place the sessions around your routine.")
+                                .font(.footnote).foregroundStyle(MetisStyle.muted)
+                                .listRowBackground(Color.clear)
+                        }
+                        ForEach(orderedExams) { exam in
+                            NavigationLink {
+                                ExamEditorView(exam: exam)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(alignment: .firstTextBaseline) {
+                                        Text(exam.title).font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                                        Spacer()
+                                        Text(exam.date.formatted(.dateTime.month(.abbreviated).day()))
+                                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(MetisStyle.blue)
+                                    }
+                                    Text(store.course(for: exam.courseID)?.name ?? "Module")
+                                        .font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                                    HStack(spacing: 12) {
+                                        Label(exam.date.formatted(.dateTime.weekday(.wide)), systemImage: "calendar")
+                                        Label(exam.durationMinutes.formattedMinutes, systemImage: "clock")
+                                    }
+                                    .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                                }
+                                .padding(.vertical, 5)
+                            }
+                            .listRowSeparator(.hidden).listRowBackground(Color.clear)
+                            .swipeActions {
+                                Button(role: .destructive) { store.deleteExam(exam) } label: { Label("Delete", systemImage: "trash") }
+                            }
+                        }
+                    }
+                    .listStyle(.plain).scrollContentBackground(.hidden)
+                }
+            }
+            .background(MetisStyle.canvas.ignoresSafeArea())
+            .navigationTitle("Exams")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingEditor = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("Add exam")
+                        .disabled(store.courses.isEmpty)
+                }
+            }
+            .sheet(isPresented: $showingEditor) {
+                NavigationStack { ExamEditorView() }
+            }
+        }
+    }
+}
+
+struct ExamEditorView: View {
+    @EnvironmentObject private var store: MetisStore
+    @Environment(\.dismiss) private var dismiss
+    private let original: Exam?
+    @State private var title: String
+    @State private var courseID: UUID
+    @State private var date: Date
+    @State private var durationMinutes: Int
+
+    init(exam: Exam? = nil) {
+        original = exam
+        _title = State(initialValue: exam?.title ?? "")
+        _courseID = State(initialValue: exam?.courseID ?? UUID())
+        _date = State(initialValue: exam?.date ?? Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now)
+        _durationMinutes = State(initialValue: exam?.durationMinutes ?? 120)
+    }
+
+    var body: some View {
+        Form {
+            Section("Exam") {
+                TextField("Exam title", text: $title).textInputAutocapitalization(.sentences)
+                Picker("Module", selection: $courseID) {
+                    ForEach(store.courses) { module in Text(module.name).tag(module.id) }
+                }
+                DatePicker("Exam date", selection: $date, displayedComponents: .date)
+                Picker("Exam duration", selection: $durationMinutes) {
+                    if durationMinutes < 30 || durationMinutes > 480 || durationMinutes % 15 != 0 {
+                        Text(durationMinutes.formattedMinutes).tag(durationMinutes)
+                    }
+                    ForEach(Array(stride(from: 30, through: 480, by: 15)), id: \.self) { minutes in
+                        Text(minutes.formattedMinutes).tag(minutes)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+            Section {
+                Label("Metis targets five hours of preparation before the exam, fitted around your classes and commitments.", systemImage: "sparkles")
+                    .font(.footnote).foregroundStyle(MetisStyle.muted)
+                Text("Study time appears after you generate a weekly plan. You can edit, move, or pass on each session.")
+                    .font(.footnote).foregroundStyle(MetisStyle.muted)
+            }
+        }
+        .navigationTitle(original == nil ? "New exam" : "Edit exam")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if store.course(for: courseID) == nil, let first = store.courses.first { courseID = first.id }
+        }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save", action: save)
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.courses.isEmpty)
+            }
+        }
+    }
+
+    private func save() {
+        var exam = original ?? Exam(title: title, courseID: courseID, date: date)
+        exam.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        exam.courseID = courseID
+        exam.date = Calendar.current.startOfDay(for: date)
+        exam.durationMinutes = durationMinutes
+        store.saveExam(exam)
+        dismiss()
     }
 }
 
@@ -599,9 +749,15 @@ struct AssignmentEditorView: View {
                     Picker("Status", selection: $status) {
                         ForEach(AssignmentStatus.allCases) { Text($0.rawValue).tag($0) }
                     }
-                    Stepper(value: $estimatedMinutes, in: 10...1200, step: 10) {
-                        HStack { Text("Estimated time"); Spacer(); Text(estimatedMinutes.formattedMinutes).foregroundStyle(MetisStyle.muted) }
+                    Picker("Estimated time", selection: $estimatedMinutes) {
+                        if estimatedMinutes < 15 || estimatedMinutes > 1200 || estimatedMinutes % 15 != 0 {
+                            Text(estimatedMinutes.formattedMinutes).tag(estimatedMinutes)
+                        }
+                        ForEach(Array(stride(from: 15, through: 1200, by: 15)), id: \.self) { minutes in
+                            Text(minutes.formattedMinutes).tag(minutes)
+                        }
                     }
+                    .pickerStyle(.menu)
                 }
                 Section("Deadline reminders") {
                     Text("Choose when Metis should remind you. iOS notification permission is required.")

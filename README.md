@@ -1,10 +1,10 @@
-# Metis 0.2.2
+# Metis 0.3.0
 
-Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. Version 0.2.2 adds assignment due dates to the Plan agenda, labels study suggestions with `[Study]`, and removes reserved outing blocks.
+Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. Version 0.3.0 adds exam planning, early starts for planned study sessions, adjustable study reminders, and scrollable duration pickers.
 
 ## Open in Swift Playgrounds
 
-1. Move `Metis-0.2.2-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
+1. Move `Metis-0.3.0-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
 2. Open the ZIP in Files, then open the extracted `Metis.swiftpm` project in Swift Playgrounds.
 3. Run it on the iPad or install/run it on a connected iPhone.
 
@@ -23,15 +23,19 @@ Metis copies timed events for the selected week into its local data. Editing or 
 
 ## What is in this version
 
-- Create, rename, and delete modules. Deleting a module also deletes its assignments after confirmation.
+- Create, rename, and delete modules. Deleting a module also deletes its assignments and exams.
 - Add assignments with due date and time, priority, status, estimated effort, and optional grade.
+- Add exams with a date and exam duration. The weekly planner targets five hours of preparation per exam, scheduled before its date and around classes and commitments.
 - Enter grades as percentages, fractions, or letter grades; each module has an editable default scale.
 - Add checklist subtasks with notes, and configure local deadline notifications.
-- Use the Study tab for a configurable focus timer. Only active timer time is logged.
+- Use the Study tab for a configurable focus timer. Focus and break lengths use dropdown menus, and only active focus time is logged.
+- Start an upcoming planned session early from the Study tab. Its active focus time is credited to that routine and completes it when the planned duration is reached.
+- Set local study session reminders in Plan preferences. They default to one hour before each session and can be adjusted or disabled.
 - Use the Plan tab to add repeating classes and commitments, import one week's timed Apple Calendar events, and browse assignment deadlines and study suggestions in a day-by-day agenda.
 - Generate an editable on-device plan that prioritizes upcoming assignments, estimated effort, daily study limits, routine conflicts, preferred study hours, and the Study tab's configured breaks. Work due the following week receives a lighter first step.
 - Study sessions are clearly labeled `[Study]` and can be kept, edited/rescheduled, passed on, or marked complete. Assignment due items open their assignment details.
+- Add and edit exams in the Exams tab; exam dates also appear in the Plan agenda.
 - Switch between light and dark appearance in Settings.
-- Assignment, routine, and generated plan data stay on device in the app's local data file.
+- Assignment, exam, routine, study log, and generated plan data stay on device in the app's local data file.
 
 The planner is deliberately deterministic and fully offline. It uses assignment deadlines and the routine you provide; it does not send schedule or assignment data to a cloud AI service.

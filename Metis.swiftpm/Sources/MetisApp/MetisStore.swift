@@ -5,6 +5,7 @@ import SwiftUI
 final class MetisStore: ObservableObject {
     @Published private(set) var courses: [Course] = []
     @Published private(set) var assignments: [Assignment] = []
+    @Published private(set) var exams: [Exam] = []
     @Published private(set) var studySessions: [StudySession] = []
     @Published private(set) var scheduleCommitments: [ScheduleCommitment] = []
     @Published private(set) var planBlocks: [PlanBlock] = []
@@ -21,6 +22,7 @@ final class MetisStore: ObservableObject {
             let saved = try JSONDecoder().decode(MetisData.self, from: data)
             courses = saved.courses
             assignments = saved.assignments.sorted { $0.dueDate < $1.dueDate }
+            exams = saved.exams.sorted { $0.date < $1.date }
             studySessions = saved.studySessions
             scheduleCommitments = saved.scheduleCommitments
             // Hide and remove reserved outing blocks left by older planner versions.
@@ -37,6 +39,8 @@ final class MetisStore: ObservableObject {
             planBlocks = []
             plannerPreferences = PlannerPreferences()
         }
+        planBlocks.filter { $0.startAt > .now }
+            .forEach { StudyReminderScheduler.schedule(for: $0, preferences: plannerPreferences) }
     }
 
     var totalStudySeconds: Int { studySessions.reduce(0) { $0 + $1.activeSeconds } }
@@ -59,12 +63,19 @@ final class MetisStore: ObservableObject {
 
     func deleteCourse(_ course: Course) {
         let removedAssignmentIDs = Set(assignments.filter { $0.courseID == course.id }.map(\.id))
+        let removedExamIDs = Set(exams.filter { $0.courseID == course.id }.map(\.id))
         assignments.filter { $0.courseID == course.id }.forEach { ReminderScheduler.cancel(for: $0.id) }
+        planBlocks.filter { block in
+            (block.assignmentID.map { removedAssignmentIDs.contains($0) } ?? false)
+                || (block.examID.map { removedExamIDs.contains($0) } ?? false)
+        }.forEach { StudyReminderScheduler.cancel(for: $0.id) }
         courses.removeAll { $0.id == course.id }
         assignments.removeAll { $0.courseID == course.id }
+        exams.removeAll { $0.courseID == course.id }
         planBlocks.removeAll { block in
-            guard let assignmentID = block.assignmentID else { return false }
-            return removedAssignmentIDs.contains(assignmentID)
+            if let assignmentID = block.assignmentID, removedAssignmentIDs.contains(assignmentID) { return true }
+            if let examID = block.examID, removedExamIDs.contains(examID) { return true }
+            return false
         }
         save()
     }
@@ -88,8 +99,27 @@ final class MetisStore: ObservableObject {
 
     func deleteAssignment(_ assignment: Assignment) {
         ReminderScheduler.cancel(for: assignment.id)
+        planBlocks.filter { $0.assignmentID == assignment.id }.forEach { StudyReminderScheduler.cancel(for: $0.id) }
         assignments.removeAll { $0.id == assignment.id }
         planBlocks.removeAll { $0.assignmentID == assignment.id }
+        save()
+    }
+
+    func saveExam(_ exam: Exam) {
+        if let index = exams.firstIndex(where: { $0.id == exam.id }) {
+            exams[index] = exam
+        } else {
+            exams.append(exam)
+        }
+        exams.sort { $0.date < $1.date }
+        save()
+    }
+
+    func deleteExam(_ exam: Exam) {
+        exams.removeAll { $0.id == exam.id }
+        let removedBlocks = planBlocks.filter { $0.examID == exam.id }
+        removedBlocks.forEach { StudyReminderScheduler.cancel(for: $0.id) }
+        planBlocks.removeAll { $0.examID == exam.id }
         save()
     }
 
@@ -123,15 +153,19 @@ final class MetisStore: ObservableObject {
     func updatePlannerPreferences(_ preferences: PlannerPreferences) {
         plannerPreferences = preferences
         save()
+        planBlocks.forEach { StudyReminderScheduler.schedule(for: $0, preferences: preferences) }
     }
 
     func replacePlanBlocks(in weekStarting: Date, with blocks: [PlanBlock]) {
         let calendar = Calendar.current
         let start = calendar.dateInterval(of: .weekOfYear, for: weekStarting)?.start ?? calendar.startOfDay(for: weekStarting)
         let end = calendar.date(byAdding: .day, value: 7, to: start) ?? start.addingTimeInterval(7 * 24 * 60 * 60)
+        let replacedBlocks = planBlocks.filter { $0.startAt >= start && $0.startAt < end }
+        replacedBlocks.forEach { StudyReminderScheduler.cancel(for: $0.id) }
         planBlocks.removeAll { $0.startAt >= start && $0.startAt < end }
         planBlocks.append(contentsOf: blocks)
         planBlocks.sort { $0.startAt < $1.startAt }
+        blocks.forEach { StudyReminderScheduler.schedule(for: $0, preferences: plannerPreferences) }
         save()
     }
 
@@ -139,18 +173,31 @@ final class MetisStore: ObservableObject {
         guard let index = planBlocks.firstIndex(where: { $0.id == block.id }) else { return }
         planBlocks[index] = block
         planBlocks.sort { $0.startAt < $1.startAt }
+        StudyReminderScheduler.schedule(for: block, preferences: plannerPreferences)
         save()
     }
 
     func deletePlanBlock(_ block: PlanBlock) {
+        StudyReminderScheduler.cancel(for: block.id)
         planBlocks.removeAll { $0.id == block.id }
         save()
     }
 
-    func recordStudySession(seconds: Int, assignmentID: UUID?) {
+    func recordStudySession(seconds: Int, assignmentID: UUID?, planBlockID: UUID? = nil) {
         guard seconds > 0 else { return }
-        studySessions.append(StudySession(activeSeconds: seconds, assignmentID: assignmentID))
+        studySessions.append(StudySession(activeSeconds: seconds, assignmentID: assignmentID, planBlockID: planBlockID))
+        if let planBlockID,
+           let index = planBlocks.firstIndex(where: { $0.id == planBlockID }),
+           creditedStudySeconds(for: planBlockID) >= planBlocks[index].durationMinutes * 60,
+           planBlocks[index].status != .completed {
+            planBlocks[index].status = .completed
+            StudyReminderScheduler.cancel(for: planBlockID)
+        }
         save()
+    }
+
+    func creditedStudySeconds(for planBlockID: UUID) -> Int {
+        studySessions.filter { $0.planBlockID == planBlockID }.reduce(0) { $0 + $1.activeSeconds }
     }
 
     func updateChecklist(assignmentID: UUID, update: (inout [ChecklistItem]) -> Void) {
@@ -166,6 +213,7 @@ final class MetisStore: ObservableObject {
             let data = try encoder.encode(MetisData(
                 courses: courses,
                 assignments: assignments,
+                exams: exams,
                 studySessions: studySessions,
                 scheduleCommitments: scheduleCommitments,
                 planBlocks: planBlocks,

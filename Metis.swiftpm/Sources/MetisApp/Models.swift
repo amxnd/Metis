@@ -153,17 +153,27 @@ struct Assignment: Identifiable, Codable, Equatable {
     }
 }
 
+struct Exam: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var title: String
+    var courseID: UUID
+    var date: Date
+    var durationMinutes = 120
+}
+
 struct StudySession: Identifiable, Codable, Equatable {
     var id = UUID()
     var completedAt: Date
     var activeSeconds: Int
     var assignmentID: UUID?
+    var planBlockID: UUID?
 
-    init(id: UUID = UUID(), completedAt: Date = .now, activeSeconds: Int, assignmentID: UUID? = nil) {
+    init(id: UUID = UUID(), completedAt: Date = .now, activeSeconds: Int, assignmentID: UUID? = nil, planBlockID: UUID? = nil) {
         self.id = id
         self.completedAt = completedAt
         self.activeSeconds = activeSeconds
         self.assignmentID = assignmentID
+        self.planBlockID = planBlockID
     }
 }
 
@@ -231,6 +241,7 @@ struct PlanBlock: Identifiable, Codable, Equatable {
     var title: String
     var kind: PlanBlockKind = .study
     var assignmentID: UUID?
+    var examID: UUID?
     var startAt: Date
     var durationMinutes: Int
     var status: PlanBlockStatus = .suggested
@@ -240,6 +251,7 @@ struct PlanBlock: Identifiable, Codable, Equatable {
         title: String,
         kind: PlanBlockKind = .study,
         assignmentID: UUID? = nil,
+        examID: UUID? = nil,
         startAt: Date,
         durationMinutes: Int,
         status: PlanBlockStatus = .suggested
@@ -248,6 +260,7 @@ struct PlanBlock: Identifiable, Codable, Equatable {
         self.title = title
         self.kind = kind
         self.assignmentID = assignmentID
+        self.examID = examID
         self.startAt = startAt
         self.durationMinutes = durationMinutes
         self.status = status
@@ -263,10 +276,13 @@ struct PlannerPreferences: Codable, Equatable {
     var outingWeekdays = [1, 7]
     var outingStartMinute = 17 * 60
     var outingDurationMinutes = 120
+    var studyRemindersEnabled = true
+    var studyReminderMinutesBefore = 60
 
     private enum CodingKeys: String, CodingKey {
         case earliestStudyMinute, latestStudyMinute, maximumStudyMinutesPerDay, sessionMinutes
         case outingsEnabled, outingWeekdays, outingStartMinute, outingDurationMinutes
+        case studyRemindersEnabled, studyReminderMinutesBefore
     }
 
     init(
@@ -277,7 +293,9 @@ struct PlannerPreferences: Codable, Equatable {
         outingsEnabled: Bool = true,
         outingWeekdays: [Int] = [1, 7],
         outingStartMinute: Int = 17 * 60,
-        outingDurationMinutes: Int = 120
+        outingDurationMinutes: Int = 120,
+        studyRemindersEnabled: Bool = true,
+        studyReminderMinutesBefore: Int = 60
     ) {
         self.earliestStudyMinute = earliestStudyMinute
         self.latestStudyMinute = latestStudyMinute
@@ -287,6 +305,8 @@ struct PlannerPreferences: Codable, Equatable {
         self.outingWeekdays = outingWeekdays
         self.outingStartMinute = outingStartMinute
         self.outingDurationMinutes = outingDurationMinutes
+        self.studyRemindersEnabled = studyRemindersEnabled
+        self.studyReminderMinutesBefore = studyReminderMinutesBefore
     }
 
     init(from decoder: Decoder) throws {
@@ -299,24 +319,28 @@ struct PlannerPreferences: Codable, Equatable {
         outingWeekdays = try values.decodeIfPresent([Int].self, forKey: .outingWeekdays) ?? [1, 7]
         outingStartMinute = try values.decodeIfPresent(Int.self, forKey: .outingStartMinute) ?? 17 * 60
         outingDurationMinutes = try values.decodeIfPresent(Int.self, forKey: .outingDurationMinutes) ?? 120
+        studyRemindersEnabled = try values.decodeIfPresent(Bool.self, forKey: .studyRemindersEnabled) ?? true
+        studyReminderMinutesBefore = try values.decodeIfPresent(Int.self, forKey: .studyReminderMinutesBefore) ?? 60
     }
 }
 
 struct MetisData: Codable {
     var courses: [Course] = []
     var assignments: [Assignment] = []
+    var exams: [Exam] = []
     var studySessions: [StudySession] = []
     var scheduleCommitments: [ScheduleCommitment] = []
     var planBlocks: [PlanBlock] = []
     var plannerPreferences = PlannerPreferences()
 
     private enum CodingKeys: String, CodingKey {
-        case courses, assignments, studySessions, scheduleCommitments, planBlocks, plannerPreferences
+        case courses, assignments, exams, studySessions, scheduleCommitments, planBlocks, plannerPreferences
     }
 
     init(
         courses: [Course] = [],
         assignments: [Assignment] = [],
+        exams: [Exam] = [],
         studySessions: [StudySession] = [],
         scheduleCommitments: [ScheduleCommitment] = [],
         planBlocks: [PlanBlock] = [],
@@ -324,6 +348,7 @@ struct MetisData: Codable {
     ) {
         self.courses = courses
         self.assignments = assignments
+        self.exams = exams
         self.studySessions = studySessions
         self.scheduleCommitments = scheduleCommitments
         self.planBlocks = planBlocks
@@ -334,6 +359,7 @@ struct MetisData: Codable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         courses = try values.decodeIfPresent([Course].self, forKey: .courses) ?? []
         assignments = try values.decodeIfPresent([Assignment].self, forKey: .assignments) ?? []
+        exams = try values.decodeIfPresent([Exam].self, forKey: .exams) ?? []
         studySessions = try values.decodeIfPresent([StudySession].self, forKey: .studySessions) ?? []
         scheduleCommitments = try values.decodeIfPresent([ScheduleCommitment].self, forKey: .scheduleCommitments) ?? []
         planBlocks = try values.decodeIfPresent([PlanBlock].self, forKey: .planBlocks) ?? []

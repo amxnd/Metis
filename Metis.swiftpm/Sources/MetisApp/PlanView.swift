@@ -51,6 +51,9 @@ struct PlanView: View {
         for assignment in store.assignments where calendar.isDate(assignment.dueDate, inSameDayAs: selectedDay) {
             entries.append(PlanAgendaEntry(assignment: assignment))
         }
+        for exam in store.exams where calendar.isDate(exam.date, inSameDayAs: selectedDay) {
+            entries.append(PlanAgendaEntry(exam: exam))
+        }
         entries.append(contentsOf: thisWeeksBlocks
             .filter { calendar.isDate($0.startAt, inSameDayAs: selectedDay) }
             .map { PlanAgendaEntry(block: $0) })
@@ -128,7 +131,7 @@ struct PlanView: View {
                 Text("A week that fits your life")
                     .font(.system(size: 20, weight: .semibold, design: .rounded)).foregroundStyle(.white)
             }
-            Text("Metis fits assignment sessions around your classes and commitments. Adjust suggestions yourself when plans change.")
+            Text("Metis fits assignment and exam study around your classes and commitments. Adjust suggestions yourself when plans change.")
                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.84))
             Text("Built on your device. Edit, keep, or pass on every suggestion.")
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.75))
@@ -285,6 +288,8 @@ struct PlanView: View {
         let result = StudyPlanner.generate(
             weekContaining: weekCursor,
             assignments: store.assignments,
+            exams: store.exams,
+            existingPlanBlocks: store.planBlocks,
             commitments: store.scheduleCommitments,
             preferences: store.plannerPreferences,
             breakMinutes: breakMinutes
@@ -293,15 +298,15 @@ struct PlanView: View {
         let studyCount = result.blocks.filter { $0.kind == .study }.count
         var message = "Created \(studyCount) study suggestion\(studyCount == 1 ? "" : "s"). You can keep, move, or pass on each one."
         if result.unscheduledStudyMinutes > 0 {
-            message += " \(result.unscheduledStudyMinutes) min of assignment effort did not fit; try adding more free time or extending your study hours."
+            message += " \(result.unscheduledStudyMinutes) min of assignment and exam preparation did not fit; try adding more free time or extending your study hours."
         } else if result.scheduledStudyMinutes == 0 {
             let endOfHorizon = calendar.date(byAdding: .day, value: 14, to: weekStart) ?? weekStart
             let hasUpcomingWork = store.assignments.contains {
                 ($0.status == .notStarted || $0.status == .inProgress) && $0.dueDate <= endOfHorizon
-            }
+            } || store.exams.contains { $0.date >= calendar.startOfDay(for: .now) && $0.date <= endOfHorizon }
             message = hasUpcomingWork
                 ? "No study sessions fit your current free time. Adjust your study window or daily limit, then refresh the suggestions."
-                : "No open assignments are due this week or next week. Add upcoming deadlines or adjust your routine when you're ready."
+                : "No open assignments or exams are close to this week. Add deadlines or adjust your routine when you're ready."
         }
         plannerMessage = message
         showingMessage = true
@@ -359,6 +364,7 @@ private struct PlanAgendaEntry: Identifiable {
     enum Content {
         case commitment(ScheduleCommitment)
         case assignment(Assignment)
+        case exam(Exam)
         case block(PlanBlock)
     }
 
@@ -383,6 +389,12 @@ private struct PlanAgendaEntry: Identifiable {
         startAt = assignment.dueDate
         content = .assignment(assignment)
     }
+
+    init(exam: Exam) {
+        id = "exam-\(exam.id)"
+        startAt = exam.date
+        content = .exam(exam)
+    }
 }
 
 private struct PlanAgendaRow: View {
@@ -397,13 +409,20 @@ private struct PlanAgendaRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 3) {
-                Text(entry.startAt.formatted(.dateTime.hour().minute()))
-                    .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+                if case .exam = entry.content {
+                    Text("EXAM").font(.system(size: 8, weight: .bold)).foregroundStyle(MetisStyle.red)
+                } else {
+                    Text(entry.startAt.formatted(.dateTime.hour().minute()))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
+                }
                 if case .commitment(let item) = entry.content {
                     Text(item.durationMinutes.formattedMinutes)
                         .font(.system(size: 9)).foregroundStyle(MetisStyle.muted)
                 } else if case .block(let block) = entry.content {
                     Text(block.durationMinutes.formattedMinutes)
+                        .font(.system(size: 9)).foregroundStyle(MetisStyle.muted)
+                } else if case .exam(let exam) = entry.content {
+                    Text(exam.durationMinutes.formattedMinutes)
                         .font(.system(size: 9)).foregroundStyle(MetisStyle.muted)
                 } else if case .assignment = entry.content {
                     Text("DUE").font(.system(size: 8, weight: .bold)).foregroundStyle(MetisStyle.red)
@@ -439,6 +458,14 @@ private struct PlanAgendaRow: View {
                 Text("\(assignment.status.rawValue) · \(assignment.priority.rawValue) priority")
                     .font(.system(size: 10)).foregroundStyle(MetisStyle.muted)
             }
+        case .exam(let exam):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(exam.title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                Text("Exam · \(store.course(for: exam.courseID)?.name ?? "Module")")
+                    .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.red)
+                Text("Metis targets five hours of preparation")
+                    .font(.system(size: 10)).foregroundStyle(MetisStyle.muted)
+            }
         case .block(let block):
             VStack(alignment: .leading, spacing: 3) {
                 Text("[Study] \(block.title)")
@@ -448,6 +475,10 @@ private struct PlanAgendaRow: View {
                 if let assignmentID = block.assignmentID,
                    let assignment = store.assignments.first(where: { $0.id == assignmentID }) {
                     Text(store.course(for: assignment.courseID)?.name ?? "Assignment")
+                        .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                } else if let examID = block.examID,
+                          let exam = store.exams.first(where: { $0.id == examID }) {
+                    Text(store.course(for: exam.courseID)?.name ?? "Exam")
                         .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
                 } else {
                     Text(statusLabel(block.status)).font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
@@ -476,6 +507,16 @@ private struct PlanAgendaRow: View {
                     .frame(width: 28, height: 32)
             }
             .accessibilityLabel("Open assignment details")
+        case .exam(let exam):
+            NavigationLink {
+                ExamEditorView(exam: exam)
+            } label: {
+                Image(systemName: "arrow.up.right.circle")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(MetisStyle.blue)
+                    .frame(width: 28, height: 32)
+            }
+            .accessibilityLabel("Edit exam details")
         case .block(let block):
             Menu {
                 if block.status == .suggested {
@@ -715,6 +756,24 @@ private struct PlannerPreferencesView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
 
+                Section("Study reminders") {
+                    Toggle("Remind me before a session", isOn: $preferences.studyRemindersEnabled)
+                    if preferences.studyRemindersEnabled {
+                        Picker("Reminder time", selection: $preferences.studyReminderMinutesBefore) {
+                            if !StudyReminderLeadTime.options.contains(where: { $0.minutes == preferences.studyReminderMinutesBefore }) {
+                                Text(StudyReminderLeadTime.title(for: preferences.studyReminderMinutesBefore))
+                                    .tag(preferences.studyReminderMinutesBefore)
+                            }
+                            ForEach(StudyReminderLeadTime.options) { option in
+                                Text(option.title).tag(option.minutes)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        Text("Metis schedules local notifications for planned study sessions. Notification permission is required.")
+                            .font(.footnote).foregroundStyle(MetisStyle.muted)
+                    }
+                }
+
                 if minute(from: latest) <= minute(from: earliest) {
                     Section {
                         Label("Choose a finish time later than your study start.", systemImage: "exclamationmark.circle")
@@ -746,6 +805,26 @@ private struct PlannerPreferencesView: View {
     private static func date(forMinute minute: Int) -> Date {
         let value = min(max(0, minute), 24 * 60 - 1)
         return Calendar.current.date(bySettingHour: value / 60, minute: value % 60, second: 0, of: .now) ?? .now
+    }
+}
+
+private struct StudyReminderLeadTime: Identifiable {
+    let minutes: Int
+    let title: String
+    var id: Int { minutes }
+
+    static let options = [0, 15, 30, 60, 120, 360].map { StudyReminderLeadTime(minutes: $0, title: Self.title(for: $0)) }
+
+    static func title(for minutes: Int) -> String {
+        return switch minutes {
+        case 0: "At session start"
+        case 15: "15 minutes before"
+        case 30: "30 minutes before"
+        case 60: "1 hour before"
+        case 120: "2 hours before"
+        case 360: "6 hours before"
+        default: "\(minutes) minutes before"
+        }
     }
 }
 

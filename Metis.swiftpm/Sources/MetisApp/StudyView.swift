@@ -6,6 +6,7 @@ struct StudyView: View {
     @AppStorage("metis.breakMinutes") private var breakMinutes = 10
 
     @State private var selectedAssignmentID: UUID?
+    @State private var selectedPlanBlockID: UUID?
     @State private var phase: TimerPhase = .focus
     @State private var timerState: TimerState = .ready
     @State private var secondsRemaining = 30 * 60
@@ -18,6 +19,13 @@ struct StudyView: View {
     private var displayedSeconds: Int {
         guard timerState == .running, let endDate else { return secondsRemaining }
         return max(0, Int(ceil(endDate.timeIntervalSinceNow)))
+    }
+
+    private var upcomingStudyBlocks: [PlanBlock] {
+        store.planBlocks
+            .filter { $0.kind == .study && $0.status != .declined && ($0.status != .completed || $0.id == selectedPlanBlockID) }
+            .filter { $0.startAt > .now || $0.id == selectedPlanBlockID }
+            .sorted { $0.startAt < $1.startAt }
     }
 
     private var progress: Double {
@@ -56,7 +64,7 @@ struct StudyView: View {
                             }
                         }
                         .pickerStyle(.menu)
-                        .disabled(timerState != .ready)
+                        .disabled(timerState != .ready || selectedPlanBlockID != nil)
                         Text("Choose an assignment to connect this session, or keep it as general study.")
                             .font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
                     }
@@ -64,15 +72,52 @@ struct StudyView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Study routine").font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                        Picker("Planned session", selection: $selectedPlanBlockID) {
+                            Text("No planned session").tag(UUID?.none)
+                            ForEach(upcomingStudyBlocks) { block in
+                                Text("\(block.title) · \(block.startAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))")
+                                    .tag(Optional(block.id))
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .disabled(timerState != .ready)
+                        if let selectedPlanBlockID,
+                           let block = store.planBlocks.first(where: { $0.id == selectedPlanBlockID }) {
+                            let creditedMinutes = store.creditedStudySeconds(for: block.id) / 60
+                            Text("\(creditedMinutes) of \(block.durationMinutes) min credited. Start early if you like; active focus time counts toward this routine.")
+                                .font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
+                        } else {
+                            Text("Choose an upcoming routine to start it early and credit your focus time to it.")
+                                .font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
+                        }
+                    }
+                    .padding(15)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .onChange(of: selectedPlanBlockID) { _, id in
+                        if let id, let block = store.planBlocks.first(where: { $0.id == id }) {
+                            selectedAssignmentID = block.assignmentID
+                        } else if id == nil {
+                            selectedAssignmentID = nil
+                        }
+                    }
+
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Timer settings").font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                        Stepper(value: $focusMinutes, in: 5...120, step: 5) {
-                            HStack { Text("Focus length"); Spacer(); Text("\(focusMinutes) min").foregroundStyle(MetisStyle.muted) }
+                        Picker("Focus length", selection: $focusMinutes) {
+                            ForEach(Array(stride(from: 5, through: 120, by: 5)), id: \.self) { minutes in
+                                Text("\(minutes) min").tag(minutes)
+                            }
                         }
-                        Divider()
-                        Stepper(value: $breakMinutes, in: 1...30, step: 1) {
-                            HStack { Text("Break length"); Spacer(); Text("\(breakMinutes) min").foregroundStyle(MetisStyle.muted) }
+                        .pickerStyle(.menu)
+                        Picker("Break length", selection: $breakMinutes) {
+                            ForEach(1...30, id: \.self) { minutes in
+                                Text("\(minutes) min").tag(minutes)
+                            }
                         }
+                        .pickerStyle(.menu)
                         Text("A break starts automatically after each completed focus interval.")
                             .font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
                     }
@@ -239,7 +284,7 @@ struct StudyView: View {
 
     private func completePhase() {
         if phase == .focus {
-            store.recordStudySession(seconds: phaseDurationSeconds, assignmentID: selectedAssignmentID)
+            store.recordStudySession(seconds: phaseDurationSeconds, assignmentID: selectedAssignmentID, planBlockID: selectedPlanBlockID)
             completedActiveSeconds = 0
             activeSegmentStartedAt = nil
             phase = .breakTime
@@ -255,7 +300,7 @@ struct StudyView: View {
         refreshTimer()
         if phase == .focus {
             if timerState == .running { captureActiveSegment(at: .now) }
-            store.recordStudySession(seconds: min(Int(completedActiveSeconds.rounded()), phaseDurationSeconds), assignmentID: selectedAssignmentID)
+            store.recordStudySession(seconds: min(Int(completedActiveSeconds.rounded()), phaseDurationSeconds), assignmentID: selectedAssignmentID, planBlockID: selectedPlanBlockID)
         }
         resetToReady()
     }

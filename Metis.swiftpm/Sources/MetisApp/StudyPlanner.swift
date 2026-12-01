@@ -6,12 +6,24 @@ struct PlanGenerationResult {
     var unscheduledStudyMinutes: Int
 }
 
-/// A deterministic, on-device scheduler. It uses assignment effort and deadlines,
-/// then fits sessions into the student's free windows around their routine.
+/// A deterministic, on-device scheduler. It places assignment and exam preparation
+/// into the student's free windows around classes and commitments.
 enum StudyPlanner {
+    private struct StudyWork {
+        var title: String
+        var assignmentID: UUID?
+        var examID: UUID?
+        var dueAt: Date
+        var dueDay: Date
+        var priorityRank: Int
+        var minutes: Int
+    }
+
     static func generate(
         weekContaining referenceDate: Date,
         assignments: [Assignment],
+        exams: [Exam] = [],
+        existingPlanBlocks: [PlanBlock] = [],
         commitments: [ScheduleCommitment],
         preferences: PlannerPreferences,
         breakMinutes: Int = 10,
@@ -22,10 +34,61 @@ enum StudyPlanner {
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: weekStart) }
         guard days.count == 7 else { return PlanGenerationResult(blocks: [], scheduledStudyMinutes: 0, unscheduledStudyMinutes: 0) }
 
+        let weekEnd = calendar.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart.addingTimeInterval(7 * 24 * 60 * 60)
+        let horizonEnd = calendar.date(byAdding: .day, value: 7, to: weekEnd) ?? weekEnd.addingTimeInterval(7 * 24 * 60 * 60)
+        var work: [StudyWork] = []
+        let sessionLength = max(15, preferences.sessionMinutes)
+
+        for assignment in assignments where assignment.status == .notStarted || assignment.status == .inProgress {
+            guard assignment.dueDate <= horizonEnd else { continue }
+            let workload: Int
+            if assignment.dueDate < weekEnd {
+                workload = max(0, assignment.estimatedMinutes)
+            } else {
+                // Give work due next week a useful first step without filling this
+                // whole week with every distant deadline.
+                workload = min(max(0, assignment.estimatedMinutes), max(sessionLength, assignment.estimatedMinutes / 2))
+            }
+            if workload > 0 {
+                work.append(StudyWork(
+                    title: assignment.title,
+                    assignmentID: assignment.id,
+                    examID: nil,
+                    dueAt: assignment.dueDate,
+                    dueDay: calendar.startOfDay(for: assignment.dueDate),
+                    priorityRank: priorityRank(assignment.priority),
+                    minutes: workload
+                ))
+            }
+        }
+
+        for exam in exams {
+            let examDay = calendar.startOfDay(for: exam.date)
+            guard examDay > calendar.startOfDay(for: now), examDay < horizonEnd else { continue }
+            let alreadyAllocated = existingPlanBlocks
+                .filter { $0.examID == exam.id && $0.status != .declined && !($0.startAt >= weekStart && $0.startAt < weekEnd) }
+                .reduce(0) { $0 + $1.durationMinutes }
+            let remaining = max(0, 300 - alreadyAllocated)
+            guard remaining > 0 else { continue }
+            work.append(StudyWork(
+                title: "Prepare for \(exam.title)",
+                assignmentID: nil,
+                examID: exam.id,
+                dueAt: examDay,
+                dueDay: examDay,
+                priorityRank: 1,
+                minutes: remaining
+            ))
+        }
+
+        work.sort {
+            if $0.dueAt != $1.dueAt { return $0.dueAt < $1.dueAt }
+            return $0.priorityRank > $1.priorityRank
+        }
+
         var blocks: [PlanBlock] = []
         var busyByDay = Array(repeating: [DateInterval](), count: 7)
         var dailyStudyMinutes = Array(repeating: 0, count: 7)
-
         for item in commitments {
             for (index, day) in days.enumerated() {
                 let eventStart: Date?
@@ -42,37 +105,19 @@ enum StudyPlanner {
             }
         }
 
-        let weekEnd = calendar.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart.addingTimeInterval(7 * 24 * 60 * 60)
-        let openAssignments = assignments.filter { $0.status == .notStarted || $0.status == .inProgress }
-            .filter { $0.dueDate <= weekEnd.addingTimeInterval(7 * 24 * 60 * 60) }
-            .sorted {
-                if $0.dueDate != $1.dueDate { return $0.dueDate < $1.dueDate }
-                return priorityRank($0.priority) > priorityRank($1.priority)
-            }
-
         var totalScheduled = 0
         var totalUnscheduled = 0
         let maxPerDay = max(0, preferences.maximumStudyMinutesPerDay)
-        let sessionLength = max(15, preferences.sessionMinutes)
         let openingMinute = min(max(0, preferences.earliestStudyMinute), 23 * 60 + 45)
         let closingMinute = min(max(openingMinute, preferences.latestStudyMinute), 24 * 60)
         let today = calendar.startOfDay(for: now)
 
-        for assignment in openAssignments {
-            let workload: Int
-            if assignment.dueDate < weekEnd {
-                workload = max(0, assignment.estimatedMinutes)
-            } else {
-                // Give work due next week a useful first step without filling this
-                // whole week with every distant deadline.
-                workload = min(max(0, assignment.estimatedMinutes), max(sessionLength, assignment.estimatedMinutes / 2))
-            }
-            var remaining = workload
-            let dueDay = calendar.startOfDay(for: assignment.dueDate)
+        for item in work {
+            var remaining = item.minutes
             let eligibleDays = days.indices.filter { index in
-                days[index] >= today && (assignment.dueDate < weekStart || assignment.dueDate >= weekEnd || days[index] <= dueDay)
+                days[index] >= today && (item.dueDay < weekStart || item.dueDay >= weekEnd || days[index] <= item.dueDay)
             }
-            let schedulingDeadline = assignment.dueDate < now ? Date.distantFuture : assignment.dueDate
+            let schedulingDeadline = item.dueAt < now ? Date.distantFuture : item.dueAt
 
             while remaining > 0 {
                 let candidates = eligibleDays
@@ -105,13 +150,13 @@ enum StudyPlanner {
                         dueDate: schedulingDeadline,
                         calendar: calendar
                     ) {
-                        let block = PlanBlock(
-                            title: assignment.title,
-                            assignmentID: assignment.id,
+                        blocks.append(PlanBlock(
+                            title: item.title,
+                            assignmentID: item.assignmentID,
+                            examID: item.examID,
                             startAt: slot,
                             durationMinutes: minutes
-                        )
-                        blocks.append(block)
+                        ))
                         let end = slot.addingTimeInterval(TimeInterval(minutes) * 60)
                         let breakSeconds = TimeInterval(max(0, breakMinutes)) * 60
                         busyByDay[index].append(DateInterval(start: slot, end: end.addingTimeInterval(breakSeconds)))
@@ -129,11 +174,7 @@ enum StudyPlanner {
         }
 
         blocks.sort { $0.startAt < $1.startAt }
-        return PlanGenerationResult(
-            blocks: blocks,
-            scheduledStudyMinutes: totalScheduled,
-            unscheduledStudyMinutes: totalUnscheduled
-        )
+        return PlanGenerationResult(blocks: blocks, scheduledStudyMinutes: totalScheduled, unscheduledStudyMinutes: totalUnscheduled)
     }
 
     private static func freeSlot(
@@ -147,12 +188,9 @@ enum StudyPlanner {
         guard start < end else { return nil }
         var candidate = roundedUpToQuarterHour(start, calendar: calendar)
         let duration = TimeInterval(minutes) * 60
-
         while candidate.addingTimeInterval(duration) <= end && candidate.addingTimeInterval(duration) <= dueDate {
             let interval = DateInterval(start: candidate, end: candidate.addingTimeInterval(duration))
-            if !busy.contains(where: { $0.start < interval.end && interval.start < $0.end }) {
-                return candidate
-            }
+            if !busy.contains(where: { $0.start < interval.end && interval.start < $0.end }) { return candidate }
             candidate = candidate.addingTimeInterval(15 * 60)
         }
         return nil
