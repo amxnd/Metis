@@ -6,10 +6,6 @@ struct MetisApp: App {
     @StateObject private var store = MetisStore()
     @AppStorage("metis.darkMode") private var darkMode = false
 
-    init() {
-        UNUserNotificationCenter.current().delegate = MetisNotificationDelegate.shared
-    }
-
     var body: some Scene {
         WindowGroup {
             MetisRootView()
@@ -19,8 +15,12 @@ struct MetisApp: App {
     }
 }
 
-private final class MetisNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+final class MetisNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = MetisNotificationDelegate()
+
+    static func install() {
+        UNUserNotificationCenter.current().delegate = shared
+    }
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,

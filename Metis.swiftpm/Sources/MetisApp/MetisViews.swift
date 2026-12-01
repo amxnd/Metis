@@ -54,8 +54,8 @@ struct MetisRootView: View {
                 .tabItem { Label("Study", systemImage: "timer") }
         }
         .tint(MetisStyle.blue)
-        .task {
-            store.refreshLocalNotificationsIfAuthorized()
+        .onAppear {
+            MetisNotificationDelegate.install()
         }
     }
 }
@@ -352,7 +352,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("Version", value: "Metis 0.3.13")
+                    LabeledContent("Version", value: "Metis 0.3.14")
                 }
             }
             .navigationTitle("Settings")

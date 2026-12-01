@@ -50,8 +50,6 @@ final class MetisStore: ObservableObject {
             planBlocks = []
             plannerPreferences = PlannerPreferences()
         }
-        planBlocks.filter { $0.startAt > .now }
-            .forEach { StudyReminderScheduler.schedule(for: $0, preferences: plannerPreferences) }
     }
 
     var totalStudySeconds: Int { studySessions.reduce(0) { $0 + $1.activeSeconds } }
