@@ -243,6 +243,7 @@ private struct SettingsView: View {
                 }
                 Section("About") {
                     LabeledContent("App", value: "Metis")
+                    LabeledContent("Build version", value: "36")
                 }
             }
             .navigationTitle("Settings")
