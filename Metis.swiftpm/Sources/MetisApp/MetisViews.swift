@@ -40,8 +40,6 @@ extension Color {
 }
 
 struct MetisRootView: View {
-    @EnvironmentObject private var store: MetisStore
-
     var body: some View {
         TabView {
             TodayView()
@@ -54,9 +52,6 @@ struct MetisRootView: View {
                 .tabItem { Label("Study", systemImage: "timer") }
         }
         .tint(MetisStyle.blue)
-        .onAppear {
-            MetisNotificationDelegate.install()
-        }
     }
 }
 
@@ -352,7 +347,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("Version", value: "Metis 0.3.14")
+                    LabeledContent("Version", value: "Metis 0.3.15")
                 }
             }
             .navigationTitle("Settings")
@@ -367,7 +362,10 @@ private struct SettingsView: View {
                 GradeScaleEditorView(scale: store.gradeScale)
             }
         }
-        .onAppear { refreshNotificationStatus() }
+        .onAppear {
+            MetisNotificationDelegate.install()
+            refreshNotificationStatus()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 refreshNotificationStatus()
