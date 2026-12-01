@@ -1,25 +1,37 @@
-# Metis 0.0.6
+# Metis 0.2.0
 
-Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. Version 0.0.6 includes modules, assignments, task sheets, grades, due dates, local deadline reminders, and a focus timer with locally saved active study time.
+Metis is an offline student planner built as a Swift Playgrounds app project for iPhone and iPad. Version 0.2.0 adds an editable weekly study plan that fits assignment work around a student's routine and preferred outing time.
 
 ## Open in Swift Playgrounds
 
-1. Move `Metis-0.0.6-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
+1. Move `Metis-0.2.0-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
 2. Open the ZIP in Files, then open the extracted `Metis.swiftpm` project in Swift Playgrounds.
 3. Run it on the iPad or install/run it on a connected iPhone.
 
-The app stores its data as JSON in its local Documents folder. It does not use accounts, a server, or network access.
+The app stores its data as JSON in its local Documents folder. It does not use accounts, a server, or its own network connection. Calendar events you import are copied into Metis and remain available to the local planner.
 
-## Current milestone
+## Calendar import in Swift Playgrounds
+
+Calendar import is optional; you can always add your routine manually.
+
+1. In Swift Playgrounds, open **App Settings** in the sidebar.
+2. Open **Capabilities** and enable **Calendars**.
+3. Add a purpose string such as: “Metis reads calendar events to plan study sessions around classes and commitments. Imported events are saved on this device.”
+4. Run Metis and choose **Import calendar** in the Plan tab. iPadOS will ask whether Metis may read calendar events.
+
+Metis copies timed events for the selected week into its local data. Editing or removing an imported event in Metis does not modify the event in Apple Calendar. All-day events are skipped because they do not describe a free-time window precisely.
+
+## What is in this version
 
 - Create, rename, and delete modules. Deleting a module also deletes its assignments after confirmation.
 - Add assignments with due date and time, priority, status, estimated effort, and optional grade.
-- Edit and delete assignments from their detail screen or delete them from the assignment list.
-- Enter grades as percentages, fractions, or letter grades; each module has an editable default scale that converts entries to a percentage and letter.
-- Add checklist subtasks with notes and mark them complete.
+- Enter grades as percentages, fractions, or letter grades; each module has an editable default scale.
+- Add checklist subtasks with notes, and configure local deadline notifications.
+- Use the Study tab for a configurable focus timer. Only active timer time is logged.
+- Use the Plan tab to add repeating classes and commitments, import one week's timed Apple Calendar events, and browse a week as a day-by-day agenda.
+- Generate an editable on-device plan that prioritizes upcoming assignments, estimated effort, daily study limits, routine conflicts, preferred study hours, and the Study tab's configured breaks. Work due the following week receives a lighter first step.
+- Tell Metis which days and times to leave room for outings. Generated sessions can be kept, edited/rescheduled, passed on, or marked complete.
 - Switch between light and dark appearance in Settings.
-- Configure deadline reminders per assignment, including default 6-hour and 1-hour alerts or a custom date and time. Notifications are scheduled locally on the device.
-- Use the Study tab to choose focus and break lengths. Completed focus intervals and stopped partial focus sessions are logged; pauses and breaks are excluded.
-- View accumulated study hours on the Today dashboard.
+- Assignment, routine, and generated plan data stay on device in the app's local data file.
 
-The default grade scale can be adjusted separately for each module. Entered letter grades convert to the midpoint of the selected band; percentage and fraction entries preserve their exact percentage.
+The planner is deliberately deterministic and fully offline. It uses assignment deadlines and the routine you provide; it does not send schedule or assignment data to a cloud AI service.

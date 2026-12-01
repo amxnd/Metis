@@ -167,17 +167,167 @@ struct StudySession: Identifiable, Codable, Equatable {
     }
 }
 
+enum CommitmentKind: String, Codable, CaseIterable, Identifiable {
+    case classSession = "Class"
+    case commitment = "Commitment"
+    var id: String { rawValue }
+}
+
+enum CommitmentSource: String, Codable {
+    case manual
+    case calendar
+}
+
+/// A recurring weekly block, or a one-off event copied from Calendar.
+struct ScheduleCommitment: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var title: String
+    var kind: CommitmentKind = .commitment
+    /// Calendar weekday numbering: Sunday = 1 ... Saturday = 7.
+    var weekday: Int
+    var startMinute: Int
+    var durationMinutes: Int
+    var specificDate: Date?
+    var source: CommitmentSource = .manual
+    var externalIdentifier: String?
+
+    init(
+        id: UUID = UUID(),
+        title: String,
+        kind: CommitmentKind = .commitment,
+        weekday: Int,
+        startMinute: Int,
+        durationMinutes: Int,
+        specificDate: Date? = nil,
+        source: CommitmentSource = .manual,
+        externalIdentifier: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.kind = kind
+        self.weekday = weekday
+        self.startMinute = startMinute
+        self.durationMinutes = durationMinutes
+        self.specificDate = specificDate
+        self.source = source
+        self.externalIdentifier = externalIdentifier
+    }
+}
+
+enum PlanBlockKind: String, Codable {
+    case study
+    case outing
+}
+
+enum PlanBlockStatus: String, Codable {
+    case suggested
+    case accepted
+    case completed
+    case declined
+}
+
+struct PlanBlock: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var title: String
+    var kind: PlanBlockKind = .study
+    var assignmentID: UUID?
+    var startAt: Date
+    var durationMinutes: Int
+    var status: PlanBlockStatus = .suggested
+
+    init(
+        id: UUID = UUID(),
+        title: String,
+        kind: PlanBlockKind = .study,
+        assignmentID: UUID? = nil,
+        startAt: Date,
+        durationMinutes: Int,
+        status: PlanBlockStatus = .suggested
+    ) {
+        self.id = id
+        self.title = title
+        self.kind = kind
+        self.assignmentID = assignmentID
+        self.startAt = startAt
+        self.durationMinutes = durationMinutes
+        self.status = status
+    }
+}
+
+struct PlannerPreferences: Codable, Equatable {
+    var earliestStudyMinute = 16 * 60
+    var latestStudyMinute = 21 * 60
+    var maximumStudyMinutesPerDay = 120
+    var sessionMinutes = 30
+    var outingsEnabled = true
+    var outingWeekdays = [1, 7]
+    var outingStartMinute = 17 * 60
+    var outingDurationMinutes = 120
+
+    private enum CodingKeys: String, CodingKey {
+        case earliestStudyMinute, latestStudyMinute, maximumStudyMinutesPerDay, sessionMinutes
+        case outingsEnabled, outingWeekdays, outingStartMinute, outingDurationMinutes
+    }
+
+    init(
+        earliestStudyMinute: Int = 16 * 60,
+        latestStudyMinute: Int = 21 * 60,
+        maximumStudyMinutesPerDay: Int = 120,
+        sessionMinutes: Int = 30,
+        outingsEnabled: Bool = true,
+        outingWeekdays: [Int] = [1, 7],
+        outingStartMinute: Int = 17 * 60,
+        outingDurationMinutes: Int = 120
+    ) {
+        self.earliestStudyMinute = earliestStudyMinute
+        self.latestStudyMinute = latestStudyMinute
+        self.maximumStudyMinutesPerDay = maximumStudyMinutesPerDay
+        self.sessionMinutes = sessionMinutes
+        self.outingsEnabled = outingsEnabled
+        self.outingWeekdays = outingWeekdays
+        self.outingStartMinute = outingStartMinute
+        self.outingDurationMinutes = outingDurationMinutes
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        earliestStudyMinute = try values.decodeIfPresent(Int.self, forKey: .earliestStudyMinute) ?? 16 * 60
+        latestStudyMinute = try values.decodeIfPresent(Int.self, forKey: .latestStudyMinute) ?? 21 * 60
+        maximumStudyMinutesPerDay = try values.decodeIfPresent(Int.self, forKey: .maximumStudyMinutesPerDay) ?? 120
+        sessionMinutes = try values.decodeIfPresent(Int.self, forKey: .sessionMinutes) ?? 30
+        outingsEnabled = try values.decodeIfPresent(Bool.self, forKey: .outingsEnabled) ?? true
+        outingWeekdays = try values.decodeIfPresent([Int].self, forKey: .outingWeekdays) ?? [1, 7]
+        outingStartMinute = try values.decodeIfPresent(Int.self, forKey: .outingStartMinute) ?? 17 * 60
+        outingDurationMinutes = try values.decodeIfPresent(Int.self, forKey: .outingDurationMinutes) ?? 120
+    }
+}
+
 struct MetisData: Codable {
     var courses: [Course] = []
     var assignments: [Assignment] = []
     var studySessions: [StudySession] = []
+    var scheduleCommitments: [ScheduleCommitment] = []
+    var planBlocks: [PlanBlock] = []
+    var plannerPreferences = PlannerPreferences()
 
-    private enum CodingKeys: String, CodingKey { case courses, assignments, studySessions }
+    private enum CodingKeys: String, CodingKey {
+        case courses, assignments, studySessions, scheduleCommitments, planBlocks, plannerPreferences
+    }
 
-    init(courses: [Course] = [], assignments: [Assignment] = [], studySessions: [StudySession] = []) {
+    init(
+        courses: [Course] = [],
+        assignments: [Assignment] = [],
+        studySessions: [StudySession] = [],
+        scheduleCommitments: [ScheduleCommitment] = [],
+        planBlocks: [PlanBlock] = [],
+        plannerPreferences: PlannerPreferences = PlannerPreferences()
+    ) {
         self.courses = courses
         self.assignments = assignments
         self.studySessions = studySessions
+        self.scheduleCommitments = scheduleCommitments
+        self.planBlocks = planBlocks
+        self.plannerPreferences = plannerPreferences
     }
 
     init(from decoder: Decoder) throws {
@@ -185,5 +335,8 @@ struct MetisData: Codable {
         courses = try values.decodeIfPresent([Course].self, forKey: .courses) ?? []
         assignments = try values.decodeIfPresent([Assignment].self, forKey: .assignments) ?? []
         studySessions = try values.decodeIfPresent([StudySession].self, forKey: .studySessions) ?? []
+        scheduleCommitments = try values.decodeIfPresent([ScheduleCommitment].self, forKey: .scheduleCommitments) ?? []
+        planBlocks = try values.decodeIfPresent([PlanBlock].self, forKey: .planBlocks) ?? []
+        plannerPreferences = try values.decodeIfPresent(PlannerPreferences.self, forKey: .plannerPreferences) ?? PlannerPreferences()
     }
 }

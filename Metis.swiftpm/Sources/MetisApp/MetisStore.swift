@@ -6,6 +6,9 @@ final class MetisStore: ObservableObject {
     @Published private(set) var courses: [Course] = []
     @Published private(set) var assignments: [Assignment] = []
     @Published private(set) var studySessions: [StudySession] = []
+    @Published private(set) var scheduleCommitments: [ScheduleCommitment] = []
+    @Published private(set) var planBlocks: [PlanBlock] = []
+    @Published private(set) var plannerPreferences = PlannerPreferences()
 
     private let fileURL: URL
 
@@ -19,10 +22,16 @@ final class MetisStore: ObservableObject {
             courses = saved.courses
             assignments = saved.assignments.sorted { $0.dueDate < $1.dueDate }
             studySessions = saved.studySessions
+            scheduleCommitments = saved.scheduleCommitments
+            planBlocks = saved.planBlocks
+            plannerPreferences = saved.plannerPreferences
         } catch {
             courses = []
             assignments = []
             studySessions = []
+            scheduleCommitments = []
+            planBlocks = []
+            plannerPreferences = PlannerPreferences()
         }
     }
 
@@ -45,9 +54,14 @@ final class MetisStore: ObservableObject {
     }
 
     func deleteCourse(_ course: Course) {
+        let removedAssignmentIDs = Set(assignments.filter { $0.courseID == course.id }.map(\.id))
         assignments.filter { $0.courseID == course.id }.forEach { ReminderScheduler.cancel(for: $0.id) }
         courses.removeAll { $0.id == course.id }
         assignments.removeAll { $0.courseID == course.id }
+        planBlocks.removeAll { block in
+            guard let assignmentID = block.assignmentID else { return false }
+            return removedAssignmentIDs.contains(assignmentID)
+        }
         save()
     }
 
@@ -71,6 +85,61 @@ final class MetisStore: ObservableObject {
     func deleteAssignment(_ assignment: Assignment) {
         ReminderScheduler.cancel(for: assignment.id)
         assignments.removeAll { $0.id == assignment.id }
+        planBlocks.removeAll { $0.assignmentID == assignment.id }
+        save()
+    }
+
+    func saveScheduleCommitment(_ commitment: ScheduleCommitment) {
+        if let index = scheduleCommitments.firstIndex(where: { $0.id == commitment.id }) {
+            scheduleCommitments[index] = commitment
+        } else {
+            scheduleCommitments.append(commitment)
+        }
+        save()
+    }
+
+    func deleteScheduleCommitment(_ commitment: ScheduleCommitment) {
+        scheduleCommitments.removeAll { $0.id == commitment.id }
+        save()
+    }
+
+    func replaceCalendarCommitments(in weekStarting: Date, with imported: [ScheduleCommitment]) {
+        var calendar = Calendar.current
+        calendar.firstWeekday = Calendar.current.firstWeekday
+        let start = calendar.dateInterval(of: .weekOfYear, for: weekStarting)?.start ?? calendar.startOfDay(for: weekStarting)
+        let end = calendar.date(byAdding: .day, value: 7, to: start) ?? start.addingTimeInterval(7 * 24 * 60 * 60)
+        scheduleCommitments.removeAll { item in
+            guard item.source == .calendar, let date = item.specificDate else { return false }
+            return date >= start && date < end
+        }
+        scheduleCommitments.append(contentsOf: imported)
+        save()
+    }
+
+    func updatePlannerPreferences(_ preferences: PlannerPreferences) {
+        plannerPreferences = preferences
+        save()
+    }
+
+    func replacePlanBlocks(in weekStarting: Date, with blocks: [PlanBlock]) {
+        let calendar = Calendar.current
+        let start = calendar.dateInterval(of: .weekOfYear, for: weekStarting)?.start ?? calendar.startOfDay(for: weekStarting)
+        let end = calendar.date(byAdding: .day, value: 7, to: start) ?? start.addingTimeInterval(7 * 24 * 60 * 60)
+        planBlocks.removeAll { $0.startAt >= start && $0.startAt < end }
+        planBlocks.append(contentsOf: blocks)
+        planBlocks.sort { $0.startAt < $1.startAt }
+        save()
+    }
+
+    func updatePlanBlock(_ block: PlanBlock) {
+        guard let index = planBlocks.firstIndex(where: { $0.id == block.id }) else { return }
+        planBlocks[index] = block
+        planBlocks.sort { $0.startAt < $1.startAt }
+        save()
+    }
+
+    func deletePlanBlock(_ block: PlanBlock) {
+        planBlocks.removeAll { $0.id == block.id }
         save()
     }
 
@@ -90,7 +159,14 @@ final class MetisStore: ObservableObject {
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(MetisData(courses: courses, assignments: assignments, studySessions: studySessions))
+            let data = try encoder.encode(MetisData(
+                courses: courses,
+                assignments: assignments,
+                studySessions: studySessions,
+                scheduleCommitments: scheduleCommitments,
+                planBlocks: planBlocks,
+                plannerPreferences: plannerPreferences
+            ))
             try data.write(to: fileURL, options: [.atomic])
         } catch {
             // Keep the current session usable if local storage is temporarily unavailable.
