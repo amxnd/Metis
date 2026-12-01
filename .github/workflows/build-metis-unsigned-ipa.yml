@@ -1,0 +1,65 @@
+name: Build Metis unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "Metis.swiftpm/**"
+      - "SideloadBuild/**"
+      - ".github/workflows/build-metis-unsigned-ipa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build iOS app for AltStore
+    runs-on: macos-latest
+    steps:
+      - name: Check out Metis
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec SideloadBuild/project.yml --project SideloadBuild/Metis.xcodeproj
+
+      - name: Build unsigned iPhone and iPad app
+        run: >-
+          xcodebuild
+          -project SideloadBuild/Metis.xcodeproj
+          -scheme Metis
+          -configuration Release
+          -destination 'generic/platform=iOS'
+          -derivedDataPath "$RUNNER_TEMP/MetisDerivedData"
+          CODE_SIGNING_ALLOWED=NO
+          build
+
+      - name: Package and verify IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/MetisDerivedData/Build/Products/Release-iphoneos/Metis.app"
+          IPA_PATH="$RUNNER_TEMP/Metis-0.3.7-unsigned.ipa"
+          test -d "$APP_PATH"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")" = "com.metis.studentplanner"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_PATH/Info.plist")" = "Metis"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          ditto "$APP_PATH" "$RUNNER_TEMP/Payload/Metis.app"
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/Payload" "$IPA_PATH"
+          unzip -t "$IPA_PATH"
+          unzip -Z1 "$IPA_PATH" | grep -Fx "Payload/Metis.app/Info.plist"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Metis-0.3.7-unsigned-IPA
+          path: ${{ runner.temp }}/Metis-0.3.7-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
