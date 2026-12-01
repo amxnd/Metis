@@ -77,7 +77,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("METIS 0.3.2").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(MetisStyle.blue)
+                            Text("METIS 0.3.3").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(MetisStyle.blue)
                             Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                                 .font(.system(size: 13, weight: .medium)).foregroundStyle(MetisStyle.muted)
                         }
@@ -242,7 +242,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("App", value: "Metis 0.3.2")
+                    LabeledContent("App", value: "Metis 0.3.3")
                 }
             }
             .navigationTitle("Settings")

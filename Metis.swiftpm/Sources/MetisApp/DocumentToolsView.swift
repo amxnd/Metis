@@ -2,6 +2,7 @@ import PDFKit
 import PencilKit
 import PhotosUI
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 private enum DocumentSourceKind: Equatable {
@@ -93,6 +94,8 @@ struct DocumentToolsView: View {
                     pendingMarkupExport = files
                 }
             }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingShareSheet) {
             ActivityShareSheet(items: exportedFiles)
@@ -462,25 +465,35 @@ private struct MarkupEditorView: View {
     var body: some View {
         VStack(spacing: 12) {
             GeometryReader { proxy in
-                if pages.indices.contains(pageIndex) {
-                    let image = pages[pageIndex]
-                    let aspectRatio = max(image.size.width, 1) / max(image.size.height, 1)
-                    let width = min(proxy.size.width, proxy.size.height * aspectRatio)
-                    let height = width / aspectRatio
+                if let image = currentPageImage {
+                    let canvasSize = fittedSize(for: image, in: proxy.size)
                     ZStack {
+                        Color(uiColor: .secondarySystemBackground)
                         Image(uiImage: image)
                             .resizable()
-                            .frame(width: width, height: height)
-                        PencilCanvasView(drawing: $drawings[pageIndex], tool: selectedTool)
-                            .frame(width: width, height: height)
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: canvasSize.width, height: canvasSize.height)
+                        PencilCanvasView(drawing: currentDrawing, tool: selectedTool)
+                            .frame(width: canvasSize.width, height: canvasSize.height)
+                            .clipped()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .onAppear { updateCanvasSize(CGSize(width: width, height: height)) }
-                    .onChange(of: proxy.size) { _, _ in updateCanvasSize(CGSize(width: width, height: height)) }
-                    .onChange(of: pageIndex) { _, _ in updateCanvasSize(CGSize(width: width, height: height)) }
+                    .onAppear { updateCanvasSize(canvasSize) }
+                    .onChange(of: proxy.size) { _, newSize in
+                        updateCanvasSize(fittedSize(for: image, in: newSize))
+                    }
+                    .id(pageIndex)
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "doc.text.magnifyingglass")
+                            .font(.system(size: 28, weight: .light)).foregroundStyle(MetisStyle.blue)
+                        Text("Page preview unavailable")
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(MetisStyle.ink)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .frame(minHeight: 300)
+            .frame(minHeight: 360, maxHeight: .infinity)
 
             if pages.count > 1 {
                 HStack {
@@ -507,11 +520,12 @@ private struct MarkupEditorView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    Button(role: .destructive) { drawings[pageIndex] = PKDrawing() } label: {
+                    Button(role: .destructive, action: clearCurrentPage) {
                         Label("Clear page", systemImage: "trash")
                             .font(.system(size: 11, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 8)
                     }
                     .buttonStyle(.plain)
+                    .disabled(!drawings.indices.contains(pageIndex))
                 }
                 .padding(.horizontal, 15)
             }
@@ -532,7 +546,7 @@ private struct MarkupEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) { Button("Save", action: saveMarkup) }
+            ToolbarItem(placement: .confirmationAction) { Button("Save", action: saveMarkup).disabled(pages.isEmpty) }
         }
         .alert("Couldn’t save markup", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
@@ -541,9 +555,40 @@ private struct MarkupEditorView: View {
         }
     }
 
+    private var currentPageImage: UIImage? {
+        guard pages.indices.contains(pageIndex) else { return nil }
+        return pages[pageIndex]
+    }
+
+    private var currentDrawing: Binding<PKDrawing> {
+        Binding(
+            get: {
+                guard drawings.indices.contains(pageIndex) else { return PKDrawing() }
+                return drawings[pageIndex]
+            },
+            set: { drawing in
+                guard drawings.indices.contains(pageIndex) else { return }
+                drawings[pageIndex] = drawing
+            }
+        )
+    }
+
+    private func fittedSize(for image: UIImage, in availableSize: CGSize) -> CGSize {
+        guard availableSize.width > 0, availableSize.height > 0 else { return .zero }
+        let imageWidth = max(image.size.width, 1)
+        let imageHeight = max(image.size.height, 1)
+        let scale = min(availableSize.width / imageWidth, availableSize.height / imageHeight)
+        return CGSize(width: imageWidth * scale, height: imageHeight * scale)
+    }
+
     private func updateCanvasSize(_ size: CGSize) {
         guard canvasSizes.indices.contains(pageIndex), size.width > 0, size.height > 0 else { return }
         if canvasSizes[pageIndex] != size { canvasSizes[pageIndex] = size }
+    }
+
+    private func clearCurrentPage() {
+        guard drawings.indices.contains(pageIndex) else { return }
+        drawings[pageIndex] = PKDrawing()
     }
 
     private func flattenedPage(_ index: Int) -> UIImage {
@@ -560,6 +605,11 @@ private struct MarkupEditorView: View {
     }
 
     private func saveMarkup() {
+        guard !pages.isEmpty else {
+            errorMessage = "There are no pages to save. Choose a PDF or image again and reopen markup."
+            showingError = true
+            return
+        }
         do {
             let editedPages = pages.indices.map { flattenedPage($0) }
             if outputAsPDF {
@@ -594,8 +644,13 @@ private struct PencilCanvasView: UIViewRepresentable {
     }
 
     func updateUIView(_ canvas: PKCanvasView, context: Context) {
-        context.coordinator.parent = self
-        if canvas.drawing != drawing { canvas.drawing = drawing }
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        if canvas.drawing != drawing {
+            coordinator.isApplyingExternalDrawing = true
+            canvas.drawing = drawing
+            coordinator.isApplyingExternalDrawing = false
+        }
         canvas.tool = tool.pencilKitTool
     }
 
@@ -603,10 +658,12 @@ private struct PencilCanvasView: UIViewRepresentable {
 
     final class Coordinator: NSObject, PKCanvasViewDelegate {
         var parent: PencilCanvasView
+        var isApplyingExternalDrawing = false
 
         init(parent: PencilCanvasView) { self.parent = parent }
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+            guard !isApplyingExternalDrawing else { return }
             parent.drawing = canvasView.drawing
         }
     }

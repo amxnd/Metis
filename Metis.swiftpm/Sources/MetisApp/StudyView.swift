@@ -15,43 +15,26 @@ struct StudyView: View {
     @State private var activeSegmentBudget: TimeInterval = 0
     @State private var completedActiveSeconds: TimeInterval = 0
 
+    private let focusDurationsMinutes = [5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 240, 360, 480]
+
     private var displayedSeconds: Int {
         guard timerState == .running, let endDate else { return secondsRemaining }
         return max(0, Int(ceil(endDate.timeIntervalSinceNow)))
-    }
-
-    private var upcomingStudyBlocks: [PlanBlock] {
-        store.planBlocks
-            .filter { $0.kind == .study && $0.status != .declined && $0.status != .completed }
-            .filter { $0.startAt > .now || $0.id == selectedPlanBlockID }
-            .sorted { $0.startAt < $1.startAt }
     }
 
     private var selectedAssignmentID: UUID? {
         switch selectedTarget {
         case .general: return nil
         case .assignment(let id): return id
-        case .routine(let id): return store.planBlocks.first(where: { $0.id == id })?.assignmentID
         }
-    }
-
-    private var selectedPlanBlockID: UUID? {
-        guard case .routine(let id) = selectedTarget else { return nil }
-        return id
     }
 
     private var selectedTargetHint: String {
         switch selectedTarget {
         case .general:
-            return "Choose an assignment or upcoming routine, or keep the session as general study."
+            return "Log this as general study, or link the session to an assignment."
         case .assignment:
             return "Active focus time will be linked to this assignment."
-        case .routine(let id):
-            guard let block = store.planBlocks.first(where: { $0.id == id }) else {
-                return "Active focus time will be credited to this planned routine."
-            }
-            let creditedMinutes = store.creditedStudySeconds(for: block.id) / 60
-            return "\(creditedMinutes) of \(block.durationMinutes) min credited. Start early if you like; active focus time counts toward this routine."
         }
     }
 
@@ -91,12 +74,6 @@ struct StudyView: View {
                                     Text("Assignment · \(assignment.title)").tag(StudyTarget.assignment(assignment.id))
                                 }
                             }
-                            Section("Study routines") {
-                                ForEach(upcomingStudyBlocks) { block in
-                                    Text("Routine · \(block.title) · \(block.startAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))")
-                                        .tag(StudyTarget.routine(block.id))
-                                }
-                            }
                         }
                         .pickerStyle(.menu)
                         .disabled(timerState != .ready)
@@ -109,8 +86,15 @@ struct StudyView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Timer settings").font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
                         Picker("Focus length", selection: $focusMinutes) {
-                            ForEach(Array(stride(from: 5, through: 120, by: 5)), id: \.self) { minutes in
-                                Text("\(minutes) min").tag(minutes)
+                            Section("Short sessions") {
+                                ForEach(focusDurationsMinutes.filter { $0 <= 60 }, id: \.self) { minutes in
+                                    Text(focusDurationLabel(minutes)).tag(minutes)
+                                }
+                            }
+                            Section("Long sessions") {
+                                ForEach(focusDurationsMinutes.filter { $0 > 60 }, id: \.self) { minutes in
+                                    Text(focusDurationLabel(minutes)).tag(minutes)
+                                }
                             }
                         }
                         .pickerStyle(.menu)
@@ -145,13 +129,14 @@ struct StudyView: View {
                     phaseDurationSeconds = newValue * 60
                 }
             }
-            .onChange(of: store.planBlocks) { _, blocks in
-                if case .routine(let id) = selectedTarget,
-                   blocks.first(where: { $0.id == id })?.status == .completed {
-                    selectedTarget = .general
-                }
-            }
         }
+    }
+
+    private func focusDurationLabel(_ minutes: Int) -> String {
+        guard minutes >= 60 else { return "\(minutes) min" }
+        let hours = minutes / 60
+        let remainder = minutes % 60
+        return remainder == 0 ? "\(hours) hr" : "\(hours) hr \(remainder) min"
     }
 
     private var timerCard: some View {
@@ -292,7 +277,7 @@ struct StudyView: View {
 
     private func completePhase() {
         if phase == .focus {
-            store.recordStudySession(seconds: phaseDurationSeconds, assignmentID: selectedAssignmentID, planBlockID: selectedPlanBlockID)
+            store.recordStudySession(seconds: phaseDurationSeconds, assignmentID: selectedAssignmentID)
             completedActiveSeconds = 0
             activeSegmentStartedAt = nil
             phase = .breakTime
@@ -308,7 +293,7 @@ struct StudyView: View {
         refreshTimer()
         if phase == .focus {
             if timerState == .running { captureActiveSegment(at: .now) }
-            store.recordStudySession(seconds: min(Int(completedActiveSeconds.rounded()), phaseDurationSeconds), assignmentID: selectedAssignmentID, planBlockID: selectedPlanBlockID)
+            store.recordStudySession(seconds: min(Int(completedActiveSeconds.rounded()), phaseDurationSeconds), assignmentID: selectedAssignmentID)
         }
         resetToReady()
     }
@@ -328,7 +313,6 @@ struct StudyView: View {
 private enum StudyTarget: Hashable {
     case general
     case assignment(UUID)
-    case routine(UUID)
 }
 
 private enum TimerPhase: Equatable {

@@ -8,13 +8,13 @@ let package = Package(
     platforms: [.iOS("17.0")],
     products: [
         .iOSApplication(
-            name: "Metis 0.3.2",
+            name: "Metis 0.3.3",
             targets: ["MetisApp"],
             bundleIdentifier: "com.metis.studentplanner",
             teamIdentifier: "",
-            displayVersion: "0.3.2",
-            bundleVersion: "32",
-            appIcon: .placeholder(icon: .openBook),
+            displayVersion: "0.3.3",
+            bundleVersion: "33",
+            appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.blue),
             supportedDeviceFamilies: [.phone, .pad],
             supportedInterfaceOrientations: [.portrait, .landscapeRight, .landscapeLeft],
