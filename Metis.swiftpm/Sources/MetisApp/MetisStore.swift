@@ -22,13 +22,20 @@ final class MetisStore: ObservableObject {
             let saved = try JSONDecoder().decode(MetisData.self, from: data)
             courses = saved.courses
             assignments = saved.assignments.sorted { $0.dueDate < $1.dueDate }
-            exams = saved.exams.sorted { $0.date < $1.date }
+            exams = saved.exams.map { exam in
+                var migrated = exam
+                let components = Calendar.current.dateComponents([.hour, .minute], from: exam.date)
+                if components.hour == 0 && components.minute == 0 {
+                    migrated.date = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: exam.date) ?? exam.date
+                }
+                return migrated
+            }.sorted { $0.date < $1.date }
             studySessions = saved.studySessions
             scheduleCommitments = saved.scheduleCommitments
             // Hide and remove reserved outing blocks left by older planner versions.
             planBlocks = saved.planBlocks.filter { $0.kind == .study }
             plannerPreferences = saved.plannerPreferences
-            if planBlocks.count != saved.planBlocks.count {
+            if planBlocks.count != saved.planBlocks.count || exams != saved.exams {
                 save()
             }
         } catch {

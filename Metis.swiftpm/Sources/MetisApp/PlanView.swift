@@ -22,6 +22,10 @@ struct PlanView: View {
         (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: weekStart) }
     }
 
+    private var upcomingExams: [Exam] {
+        Array(store.exams.filter { $0.date >= .now }.sorted { $0.date < $1.date }.prefix(3))
+    }
+
     private var thisWeeksBlocks: [PlanBlock] {
         guard let end = calendar.date(byAdding: .day, value: 7, to: weekStart) else { return [] }
         return store.planBlocks.filter { $0.startAt >= weekStart && $0.startAt < end }
@@ -76,6 +80,7 @@ struct PlanView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                     }
+                    upcomingExamSection
                     agenda
                 }
                 .padding(17)
@@ -178,6 +183,9 @@ struct PlanView: View {
                             if store.assignments.contains(where: { calendar.isDate($0.dueDate, inSameDayAs: day) }) {
                                 Image(systemName: "doc.text.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(selected ? .white : MetisStyle.red)
                             }
+                            if store.exams.contains(where: { calendar.isDate($0.date, inSameDayAs: day) }) {
+                                Image(systemName: "text.book.closed.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(selected ? .white : MetisStyle.red)
+                            }
                         }
                         .font(.system(size: 9, weight: .medium)).lineLimit(1)
                     }
@@ -264,6 +272,44 @@ struct PlanView: View {
 
             Text("Only active focus time from the Study timer is added to your study total.")
                 .font(.system(size: 10)).foregroundStyle(MetisStyle.muted)
+        }
+    }
+
+    @ViewBuilder private var upcomingExamSection: some View {
+        if !upcomingExams.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Upcoming exams", systemImage: "text.book.closed.fill")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                ForEach(upcomingExams) { exam in
+                    Button {
+                        weekCursor = exam.date
+                        selectedDay = exam.date
+                        plannerMessage = nil
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "text.book.closed.fill")
+                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(MetisStyle.red)
+                                .frame(width: 32, height: 32).background(MetisStyle.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(exam.title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                                Text(store.course(for: exam.courseID)?.name ?? "Module")
+                                    .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
+                            }
+                            Spacer(minLength: 4)
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(exam.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
+                                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(MetisStyle.blue)
+                                Text(exam.durationMinutes.formattedMinutes).font(.system(size: 9)).foregroundStyle(MetisStyle.muted)
+                            }
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(MetisStyle.muted)
+                        }
+                        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show \(exam.title) in the Plan on \(exam.date.formatted(date: .complete, time: .shortened))")
+                }
+            }
         }
     }
 
@@ -410,7 +456,8 @@ private struct PlanAgendaRow: View {
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 3) {
                 if case .exam = entry.content {
-                    Text("EXAM").font(.system(size: 8, weight: .bold)).foregroundStyle(MetisStyle.red)
+                    Text(entry.startAt.formatted(.dateTime.hour().minute()))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(MetisStyle.red)
                 } else {
                     Text(entry.startAt.formatted(.dateTime.hour().minute()))
                         .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()

@@ -72,7 +72,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("METIS 0.3.0").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(MetisStyle.blue)
+                            Text("METIS 0.3.1").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(MetisStyle.blue)
                             Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                                 .font(.system(size: 13, weight: .medium)).foregroundStyle(MetisStyle.muted)
                         }
@@ -200,7 +200,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("App", value: "Metis 0.3.0")
+                    LabeledContent("App", value: "Metis 0.3.1")
                 }
             }
             .navigationTitle("Settings")
@@ -365,7 +365,7 @@ struct ExamsView: View {
                                     Text(store.course(for: exam.courseID)?.name ?? "Module")
                                         .font(.system(size: 12, weight: .medium)).foregroundStyle(MetisStyle.muted)
                                     HStack(spacing: 12) {
-                                        Label(exam.date.formatted(.dateTime.weekday(.wide)), systemImage: "calendar")
+                                        Label(exam.date.formatted(.dateTime.weekday(.wide).hour().minute()), systemImage: "calendar")
                                         Label(exam.durationMinutes.formattedMinutes, systemImage: "clock")
                                     }
                                     .font(.system(size: 10, weight: .medium)).foregroundStyle(MetisStyle.muted)
@@ -410,7 +410,14 @@ struct ExamEditorView: View {
         original = exam
         _title = State(initialValue: exam?.title ?? "")
         _courseID = State(initialValue: exam?.courseID ?? UUID())
-        _date = State(initialValue: exam?.date ?? Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now)
+        let calendar = Calendar.current
+        let suggestedDate = calendar.date(byAdding: .day, value: 7, to: .now) ?? .now
+        let savedDate = exam?.date ?? calendar.date(bySettingHour: 9, minute: 0, second: 0, of: suggestedDate) ?? suggestedDate
+        let savedTime = calendar.dateComponents([.hour, .minute], from: savedDate)
+        let legacyDateOnly = exam != nil && savedTime.hour == 0 && savedTime.minute == 0
+        _date = State(initialValue: legacyDateOnly
+            ? calendar.date(bySettingHour: 9, minute: 0, second: 0, of: savedDate) ?? savedDate
+            : savedDate)
         _durationMinutes = State(initialValue: exam?.durationMinutes ?? 120)
     }
 
@@ -421,7 +428,7 @@ struct ExamEditorView: View {
                 Picker("Module", selection: $courseID) {
                     ForEach(store.courses) { module in Text(module.name).tag(module.id) }
                 }
-                DatePicker("Exam date", selection: $date, displayedComponents: .date)
+                DatePicker("Exam date and start time", selection: $date, displayedComponents: [.date, .hourAndMinute])
                 Picker("Exam duration", selection: $durationMinutes) {
                     if durationMinutes < 30 || durationMinutes > 480 || durationMinutes % 15 != 0 {
                         Text(durationMinutes.formattedMinutes).tag(durationMinutes)
@@ -457,7 +464,13 @@ struct ExamEditorView: View {
         var exam = original ?? Exam(title: title, courseID: courseID, date: date)
         exam.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         exam.courseID = courseID
-        exam.date = Calendar.current.startOfDay(for: date)
+        let calendar = Calendar.current
+        exam.date = calendar.date(
+            bySettingHour: calendar.component(.hour, from: date),
+            minute: calendar.component(.minute, from: date),
+            second: 0,
+            of: date
+        ) ?? date
         exam.durationMinutes = durationMinutes
         store.saveExam(exam)
         dismiss()

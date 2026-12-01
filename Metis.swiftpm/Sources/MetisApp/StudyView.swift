@@ -5,8 +5,7 @@ struct StudyView: View {
     @AppStorage("metis.focusMinutes") private var focusMinutes = 30
     @AppStorage("metis.breakMinutes") private var breakMinutes = 10
 
-    @State private var selectedAssignmentID: UUID?
-    @State private var selectedPlanBlockID: UUID?
+    @State private var selectedTarget: StudyTarget = .general
     @State private var phase: TimerPhase = .focus
     @State private var timerState: TimerState = .ready
     @State private var secondsRemaining = 30 * 60
@@ -23,9 +22,37 @@ struct StudyView: View {
 
     private var upcomingStudyBlocks: [PlanBlock] {
         store.planBlocks
-            .filter { $0.kind == .study && $0.status != .declined && ($0.status != .completed || $0.id == selectedPlanBlockID) }
+            .filter { $0.kind == .study && $0.status != .declined && $0.status != .completed }
             .filter { $0.startAt > .now || $0.id == selectedPlanBlockID }
             .sorted { $0.startAt < $1.startAt }
+    }
+
+    private var selectedAssignmentID: UUID? {
+        switch selectedTarget {
+        case .general: return nil
+        case .assignment(let id): return id
+        case .routine(let id): return store.planBlocks.first(where: { $0.id == id })?.assignmentID
+        }
+    }
+
+    private var selectedPlanBlockID: UUID? {
+        guard case .routine(let id) = selectedTarget else { return nil }
+        return id
+    }
+
+    private var selectedTargetHint: String {
+        switch selectedTarget {
+        case .general:
+            return "Choose an assignment or upcoming routine, or keep the session as general study."
+        case .assignment:
+            return "Active focus time will be linked to this assignment."
+        case .routine(let id):
+            guard let block = store.planBlocks.first(where: { $0.id == id }) else {
+                return "Active focus time will be credited to this planned routine."
+            }
+            let creditedMinutes = store.creditedStudySeconds(for: block.id) / 60
+            return "\(creditedMinutes) of \(block.durationMinutes) min credited. Start early if you like; active focus time counts toward this routine."
+        }
     }
 
     private var progress: Double {
@@ -56,53 +83,28 @@ struct StudyView: View {
                     timerCard
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Study session").font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                        Picker("Assignment", selection: $selectedAssignmentID) {
-                            Text("General study").tag(UUID?.none)
-                            ForEach(store.assignments) { assignment in
-                                Text(assignment.title).tag(Optional(assignment.id))
+                        Text("Study target").font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
+                        Picker("Focus on", selection: $selectedTarget) {
+                            Text("General study").tag(StudyTarget.general)
+                            Section("Assignments") {
+                                ForEach(store.assignments) { assignment in
+                                    Text("Assignment · \(assignment.title)").tag(StudyTarget.assignment(assignment.id))
+                                }
                             }
-                        }
-                        .pickerStyle(.menu)
-                        .disabled(timerState != .ready || selectedPlanBlockID != nil)
-                        Text("Choose an assignment to connect this session, or keep it as general study.")
-                            .font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
-                    }
-                    .padding(15)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Study routine").font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
-                        Picker("Planned session", selection: $selectedPlanBlockID) {
-                            Text("No planned session").tag(UUID?.none)
-                            ForEach(upcomingStudyBlocks) { block in
-                                Text("\(block.title) · \(block.startAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))")
-                                    .tag(Optional(block.id))
+                            Section("Study routines") {
+                                ForEach(upcomingStudyBlocks) { block in
+                                    Text("Routine · \(block.title) · \(block.startAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))")
+                                        .tag(StudyTarget.routine(block.id))
+                                }
                             }
                         }
                         .pickerStyle(.menu)
                         .disabled(timerState != .ready)
-                        if let selectedPlanBlockID,
-                           let block = store.planBlocks.first(where: { $0.id == selectedPlanBlockID }) {
-                            let creditedMinutes = store.creditedStudySeconds(for: block.id) / 60
-                            Text("\(creditedMinutes) of \(block.durationMinutes) min credited. Start early if you like; active focus time counts toward this routine.")
-                                .font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
-                        } else {
-                            Text("Choose an upcoming routine to start it early and credit your focus time to it.")
-                                .font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
-                        }
+                        Text(selectedTargetHint).font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
                     }
                     .padding(15)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(MetisStyle.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .onChange(of: selectedPlanBlockID) { _, id in
-                        if let id, let block = store.planBlocks.first(where: { $0.id == id }) {
-                            selectedAssignmentID = block.assignmentID
-                        } else if id == nil {
-                            selectedAssignmentID = nil
-                        }
-                    }
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Timer settings").font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(MetisStyle.ink)
@@ -141,6 +143,12 @@ struct StudyView: View {
                 if timerState == .ready {
                     secondsRemaining = newValue * 60
                     phaseDurationSeconds = newValue * 60
+                }
+            }
+            .onChange(of: store.planBlocks) { _, blocks in
+                if case .routine(let id) = selectedTarget,
+                   blocks.first(where: { $0.id == id })?.status == .completed {
+                    selectedTarget = .general
                 }
             }
         }
@@ -315,6 +323,12 @@ struct StudyView: View {
         activeSegmentBudget = 0
         completedActiveSeconds = 0
     }
+}
+
+private enum StudyTarget: Hashable {
+    case general
+    case assignment(UUID)
+    case routine(UUID)
 }
 
 private enum TimerPhase: Equatable {

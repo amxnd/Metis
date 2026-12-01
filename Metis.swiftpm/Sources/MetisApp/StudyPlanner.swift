@@ -64,7 +64,7 @@ enum StudyPlanner {
 
         for exam in exams {
             let examDay = calendar.startOfDay(for: exam.date)
-            guard examDay > calendar.startOfDay(for: now), examDay < horizonEnd else { continue }
+            guard exam.date > now, exam.date < horizonEnd else { continue }
             let alreadyAllocated = existingPlanBlocks
                 .filter { $0.examID == exam.id && $0.status != .declined && !($0.startAt >= weekStart && $0.startAt < weekEnd) }
                 .reduce(0) { $0 + $1.durationMinutes }
@@ -74,7 +74,7 @@ enum StudyPlanner {
                 title: "Prepare for \(exam.title)",
                 assignmentID: nil,
                 examID: exam.id,
-                dueAt: examDay,
+                dueAt: exam.date,
                 dueDay: examDay,
                 priorityRank: 1,
                 minutes: remaining
