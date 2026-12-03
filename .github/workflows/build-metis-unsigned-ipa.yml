@@ -6,8 +6,6 @@ on:
     branches:
       - main
     paths:
-      - "Metis.swiftpm/**"
-      - "SideloadBuild/**"
       - ".github/workflows/build-metis-unsigned-ipa.yml"
 
 permissions:
@@ -24,6 +22,27 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      - name: Read app version from Swift package
+        id: version
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          manifest = Path("Metis.swiftpm/Package.swift").read_text()
+          version = re.search(r'\bdisplayVersion\s*:\s*"([^"]+)"', manifest)
+          build_number = re.search(r'\bbundleVersion\s*:\s*"([^"]+)"', manifest)
+          if version is None or not re.fullmatch(r"\d+(?:\.\d+){0,2}", version.group(1)):
+              raise SystemExit("Package.swift must define a numeric displayVersion (for example, 0.3.15).")
+          if build_number is None or not re.fullmatch(r"\d+", build_number.group(1)):
+              raise SystemExit("Package.swift must define a numeric bundleVersion (for example, 45).")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"marketing_version={version.group(1)}\n")
+              output.write(f"build_number={build_number.group(1)}\n")
+          PY
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -31,6 +50,9 @@ jobs:
         run: xcodegen generate --spec SideloadBuild/project.yml
 
       - name: Build unsigned iPhone and iPad app
+        env:
+          APP_VERSION: ${{ steps.version.outputs.marketing_version }}
+          APP_BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: >-
           xcodebuild
           -project SideloadBuild/Metis.xcodeproj
@@ -39,16 +61,23 @@ jobs:
           -destination 'generic/platform=iOS'
           -derivedDataPath "$RUNNER_TEMP/MetisDerivedData"
           CODE_SIGNING_ALLOWED=NO
+          MARKETING_VERSION="$APP_VERSION"
+          CURRENT_PROJECT_VERSION="$APP_BUILD_NUMBER"
           build
 
       - name: Package and verify IPA
+        env:
+          APP_VERSION: ${{ steps.version.outputs.marketing_version }}
+          APP_BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: |
           set -euo pipefail
           APP_PATH="$RUNNER_TEMP/MetisDerivedData/Build/Products/Release-iphoneos/Metis.app"
-          IPA_PATH="$RUNNER_TEMP/Metis-0.3.9-unsigned.ipa"
+          IPA_PATH="$RUNNER_TEMP/Metis-${APP_VERSION}-build-${APP_BUILD_NUMBER}-unsigned.ipa"
           test -d "$APP_PATH"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")" = "com.metis.studentplanner"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP_PATH/Info.plist")" = "Metis"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Info.plist")" = "$APP_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Info.plist")" = "$APP_BUILD_NUMBER"
           for orientation in UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight; do
             /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$APP_PATH/Info.plist" | grep -F "$orientation"
             /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations~ipad' "$APP_PATH/Info.plist" | grep -F "$orientation"
@@ -62,8 +91,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Metis-0.3.9-unsigned-IPA
-          path: ${{ runner.temp }}/Metis-0.3.9-unsigned.ipa
+          name: Metis-${{ steps.version.outputs.marketing_version }}-build-${{ steps.version.outputs.build_number }}-unsigned-IPA
+          path: ${{ runner.temp }}/Metis-${{ steps.version.outputs.marketing_version }}-build-${{ steps.version.outputs.build_number }}-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
-
