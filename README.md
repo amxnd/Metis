@@ -10,6 +10,17 @@ Metis is an offline student planner built as a Swift Playgrounds app project for
 
 Metis stores its planner data on the device. It does not use accounts, a server, or an internet connection.
 
+## Build an unsigned IPA on demand
+
+The GitHub Actions workflow reads `displayVersion` and `bundleVersion` from `Metis.swiftpm/Package.swift`, builds the selected branch, and names the IPA and artifact with those values. It can be started manually whenever you want an iOS build.
+
+1. Push the source and version you want to build to GitHub.
+2. Open the repository's **Actions** tab and select **Build Metis unsigned IPA**.
+3. Choose **Run workflow**, select the branch to build, and start the run.
+4. Download the versioned artifact ZIP from the run's **Artifacts** section and extract the IPA. GitHub keeps the artifact for 14 days.
+
+The IPA is unsigned and must be signed by your sideloading tool before installation.
+
 ## What is in this version
 
 - Use Home for the next three open assignments and exams, ordered by deadline and assignment priority, alongside study totals and an average grade shown as a letter plus percentage.
