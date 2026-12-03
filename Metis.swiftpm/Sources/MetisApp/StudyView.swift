@@ -4,8 +4,10 @@ struct StudyView: View {
     @EnvironmentObject private var store: MetisStore
     @AppStorage("metis.focusMinutes") private var focusMinutes = 30
     @AppStorage("metis.breakMinutes") private var breakMinutes = 10
+    @AppStorage("metis.appBlockingPreview.enabled") private var appBlockingPreviewEnabled = false
 
     @State private var selectedTarget: StudyTarget = .general
+    @State private var showsAppBlockingPreviewSheet = false
     @State private var phase: TimerPhase = .focus
     @State private var timerState: TimerState = .ready
     @State private var secondsRemaining = 30 * 60
@@ -104,6 +106,48 @@ struct StudyView: View {
                             }
                         }
                         .pickerStyle(.menu)
+
+                        Divider().overlay(MetisStyle.border)
+
+                        Toggle(isOn: $appBlockingPreviewEnabled) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Block other apps during focus")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(MetisStyle.ink)
+                                Text("Apps you exclude will stay available.")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(MetisStyle.muted)
+                            }
+                        }
+                        .tint(MetisStyle.blue)
+                        .disabled(timerState != .ready)
+
+                        if appBlockingPreviewEnabled {
+                            Button {
+                                showsAppBlockingPreviewSheet = true
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "app.badge")
+                                        .foregroundStyle(MetisStyle.blue)
+                                    Text("Choose apps to exclude")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(MetisStyle.ink)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(MetisStyle.muted)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(timerState != .ready)
+
+                        }
+
+                        Label("UI preview only — apps are not blocked yet.", systemImage: "eye")
+                            .font(.system(size: 12))
+                            .foregroundStyle(MetisStyle.muted)
+
                         Text("A break starts automatically after each completed focus interval.")
                             .font(.system(size: 12)).foregroundStyle(MetisStyle.muted)
                     }
@@ -129,6 +173,9 @@ struct StudyView: View {
                     secondsRemaining = newValue * 60
                     phaseDurationSeconds = newValue * 60
                 }
+            }
+            .sheet(isPresented: $showsAppBlockingPreviewSheet) {
+                AppBlockingPreviewSheet()
             }
         }
     }
@@ -310,6 +357,49 @@ struct StudyView: View {
         activeSegmentStartedAt = nil
         activeSegmentBudget = 0
         completedActiveSeconds = 0
+    }
+}
+
+private struct AppBlockingPreviewSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Image(systemName: "app.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(MetisStyle.blue)
+                    .frame(width: 66, height: 66)
+                    .background(MetisStyle.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 18))
+
+                Text("App selection will appear here")
+                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .foregroundStyle(MetisStyle.ink)
+                    .multilineTextAlignment(.center)
+
+                Text("This preview does not have access to iOS Screen Time app selection yet. When that access is available, you’ll be able to choose which apps stay available during focus.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(MetisStyle.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Label("Metis will remain available during focus.", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(MetisStyle.blue)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(MetisStyle.canvas.ignoresSafeArea())
+            .navigationTitle("App exclusions")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

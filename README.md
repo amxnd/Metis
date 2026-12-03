@@ -4,7 +4,7 @@ Metis is an offline student planner built as a Swift Playgrounds app project for
 
 ## Open in Swift Playgrounds
 
-1. Move `Metis-0.3.15-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
+1. Move `Metis-0.3.16-Playgrounds.zip` to the iPad using Files, OneDrive, or AirDrop.
 2. Open the ZIP in Files, then open the extracted `Metis.swiftpm` project in Swift Playgrounds.
 3. Run it on iPad, or install/run it on a connected iPhone.
 
@@ -32,6 +32,7 @@ The IPA is unsigned and must be signed by your sideloading tool before installat
 - Enter grades as percentages, fractions, or letters. Set one editable letter-grade scale in **Settings → Grading**; remove unused grade bands there. It applies across modules and to the Home average.
 - Open **PDF & image tools** on Home to import multiple PDFs and images, convert PDF pages to JPEG or PNG, combine images into a PDF, or convert between JPEG and PNG. Imports can be added from Files and Photos in separate batches; processing is on-device.
 - Use the Study tab for a configurable focus timer with compact duration presets from five minutes to eight hours. Break length is adjustable, and only active focus time is logged.
+- Preview the future app-blocking controls in Timer settings. App blocking and the iOS app picker are not active in this preview.
 - Link a focus session to an assignment or log it as general study. Planned study routines stay in Plan and are not selectable from the timer.
 - Use Plan to add recurring classes and commitments, optionally import timed Apple Calendar events, and review assignments, exams, and study sessions in a day-by-day agenda. Upcoming assignments and exams share one deadline list, and time labels keep AM/PM together.
 - Generate an editable weekly plan around routines, preferred study hours, deadlines, estimated effort, and daily study limits. Suggestions can be kept, edited/rescheduled, passed on, or marked complete.

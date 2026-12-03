@@ -347,7 +347,7 @@ private struct SettingsView: View {
                         .font(.footnote).foregroundStyle(MetisStyle.muted)
                 }
                 Section("About") {
-                    LabeledContent("Version", value: "Metis 0.3.15")
+                    LabeledContent("Version", value: appVersionLabel)
                 }
             }
             .navigationTitle("Settings")
@@ -373,6 +373,13 @@ private struct SettingsView: View {
             }
         }
         .preferredColorScheme(darkMode ? .dark : .light)
+    }
+
+    private var appVersionLabel: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "Unknown"
+        let buildNumber = info?["CFBundleVersion"] as? String ?? "Unknown"
+        return "Metis \(version) \(buildNumber)"
     }
 
     private var notificationStatusTitle: String {
