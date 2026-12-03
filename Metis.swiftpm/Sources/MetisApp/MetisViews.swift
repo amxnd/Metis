@@ -380,10 +380,10 @@ private struct SettingsView: View {
             return "Notification alerts are off"
         }
         switch notificationAuthorizationStatus {
-        case .authorized, .provisional, .ephemeral: "Notifications are enabled"
-        case .denied: "Notifications are turned off"
-        case .notDetermined: "Notifications are not enabled yet"
-        @unknown default: "Notification status unavailable"
+        case .authorized, .provisional, .ephemeral: return "Notifications are enabled"
+        case .denied: return "Notifications are turned off"
+        case .notDetermined: return "Notifications are not enabled yet"
+        @unknown default: return "Notification status unavailable"
         }
     }
 
@@ -392,10 +392,10 @@ private struct SettingsView: View {
             return "bell.slash.fill"
         }
         switch notificationAuthorizationStatus {
-        case .authorized, .provisional, .ephemeral: "bell.badge.fill"
-        case .denied: "bell.slash.fill"
-        case .notDetermined: "bell"
-        @unknown default: "bell"
+        case .authorized, .provisional, .ephemeral: return "bell.badge.fill"
+        case .denied: return "bell.slash.fill"
+        case .notDetermined: return "bell"
+        @unknown default: return "bell"
         }
     }
 
@@ -405,13 +405,13 @@ private struct SettingsView: View {
         }
         switch notificationAuthorizationStatus {
         case .authorized, .provisional, .ephemeral:
-            "Metis can send deadline and study-session reminders. Send a test to check delivery."
+            return "Metis can send deadline and study-session reminders. Send a test to check delivery."
         case .denied:
-            "iOS blocked reminders for Metis. Turn on Allow Notifications in system Settings."
+            return "iOS blocked reminders for Metis. Turn on Allow Notifications in system Settings."
         case .notDetermined:
-            "Allow notifications so Metis can remind you about deadlines and planned study sessions."
+            return "Allow notifications so Metis can remind you about deadlines and planned study sessions."
         @unknown default:
-            "Check notification access in iOS Settings."
+            return "Check notification access in iOS Settings."
         }
     }
 
